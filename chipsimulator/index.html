@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ChipMaster - Pengatur Chip Game Kartu</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js untuk efek suara chip realistis tanpa file audio eksternal -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        felt: {
+                            800: '#064e3b',
+                            900: '#022c22',
+                            950: '#011c16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Pola latar meja kasino modern yang halus */
+        body {
+            background-color: #090d16;
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.14) 0%, transparent 60%),
+                radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 24px 24px;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        /* Efek tombol chip 3D taktil */
+        .poker-chip {
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45), 0 8px 15px rgba(0, 0, 0, 0.35);
+        }
+        .poker-chip:active:not(:disabled) {
+            transform: translateY(4px) scale(0.96);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), 0 3px 6px rgba(0, 0, 0, 0.35);
+        }
+
+        /* Animasi masuk halus */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop {
+            animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Scrollbar tipis */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.25);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col justify-between overflow-x-hidden">
+
+    <!-- ==================== HEADER NAVIGASI ==================== -->
+    <header class="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+        <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+            <!-- Logo & Judul -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-lg shadow-emerald-950/50 border border-emerald-400/30">
+                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="12" cy="12" r="9" />
+                        <circle cx="12" cy="12" r="5" stroke-dasharray="3 3" />
+                        <path d="M12 3v2M12 19v2M3 12h2M19 12h2" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none text-white flex items-center gap-1.5">
+                        ChipMaster
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Virtual</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Chip online untuk kartu fisik</p>
+                </div>
+            </div>
+
+            <!-- Tombol Utilitas Header -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <!-- Toggle Suara -->
+                <button id="btn-sound" onclick="toggleSound()" title="Suara Chip" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 transition">
+                    <svg id="icon-sound-on" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+                    </svg>
+                    <svg id="icon-sound-off" class="w-4 h-4 text-slate-500 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+                    </svg>
+                </button>
+
+                <!-- Tombol Aksi saat Game Aktif -->
+                <div id="header-game-actions" class="hidden flex items-center gap-1.5 sm:gap-2">
+                    <button onclick="openTransferModal()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-amber-300 flex items-center gap-1.5 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                        </svg>
+                        <span class="hidden sm:inline">Transfer / Top-Up</span>
+                        <span class="sm:hidden">Kelola</span>
+                    </button>
+
+                    <button onclick="openHistoryModal()" title="Riwayat Transaksi" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 transition relative">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </button>
+
+                    <button onclick="confirmResetGame()" title="Pengaturan / Reset Meja" class="p-2.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                            <circle cx="12" cy="12" r="3" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== VIEW 1: SETUP / LOBBY MEJA ==================== -->
+    <main id="view-setup" class="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6 animate-pop">
+        
+        <!-- Banner Info -->
+        <div class="bg-gradient-to-r from-emerald-950/90 to-slate-900/90 border border-emerald-700/40 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-xl">
+            <div class="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 shrink-0 mt-0.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <div>
+                <h2 class="font-bold text-sm sm:text-base text-emerald-100">Mainkan Kartunya di Meja, Hitung Chip-nya di Sini</h2>
+                <p class="text-xs sm:text-sm text-slate-300/90 mt-1 leading-relaxed">
+                    Siapkan dek kartu asli Anda bersama teman (2–5 orang). Pilih jenis permainan, atur modal chip awal, lalu letakkan perangkat di tengah meja.
+                </p>
+            </div>
+        </div>
+
+        <!-- Langkah 1: Pilih Mode Permainan Kartu -->
+        <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-lg">
+            <div class="flex items-center justify-between">
+                <label class="text-xs font-bold uppercase tracking-wider text-emerald-400">1. Pilih Mode Permainan Kartu</label>
+            </div>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5" id="mode-selector">
+                <!-- Mode Poker / Pot -->
+                <button type="button" onclick="selectGameMode('poker')" data-mode="poker" class="mode-card text-left p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-950/40 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-sm text-white">♠️ Poker / Pot Bersama</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 mode-dot"></span>
+                    </div>
+                    <p class="text-xs text-slate-300 leading-relaxed">Texas Hold'em, Capsa Pot, atau QiuQiu. Ada Pot tengah, Call/Raise, Fold, dan tombol Dealer.</p>
+                </button>
+
+                <!-- Mode Bandar vs Pemain -->
+                <button type="button" onclick="selectGameMode('bandar')" data-mode="bandar" class="mode-card text-left p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:border-slate-700 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-sm text-white">👑 Bandar vs Pemain</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-700 mode-dot"></span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">Blackjack (21), Baccarat, atau Ceme. 1 pemain jadi Bandar, bayar menang/kalah sekali klik.</p>
+                </button>
+
+                <!-- Mode Poin / Remi -->
+                <button type="button" onclick="selectGameMode('poin')" data-mode="poin" class="mode-card text-left p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:border-slate-700 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-sm text-white">♦️ Poin / Transfer Langsung</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-700 mode-dot"></span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">Remi, Capsa Banting, 41, atau Cangkulan. Fokus pada transfer poin antar pemain & pot ante.</p>
+                </button>
+
+                <!-- Mode Bebas -->
+                <button type="button" onclick="selectGameMode('bebas')" data-mode="bebas" class="mode-card text-left p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:border-slate-700 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold text-sm text-white">🎲 Mode Bebas (Custom)</span>
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-700 mode-dot"></span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">Aturan bebas tanpa batasan giliran. Bebas taruh ke pot, ambil, atau kirim antar pemain.</p>
+                </button>
+            </div>
+        </section>
+
+        <!-- Langkah 2: Pengaturan Modal & Satuan Chip -->
+        <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-lg">
+            <label class="text-xs font-bold uppercase tracking-wider text-emerald-400 block">2. Modal Awal & Pecahan Chip</label>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Modal Awal -->
+                <div>
+                    <label for="input-starting-chips" class="block text-xs font-medium text-slate-300 mb-1.5">Modal Awal per Pemain</label>
+                    <div class="relative">
+                        <input type="number" id="input-starting-chips" value="1000" min="10" step="10" 
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 font-mono font-bold text-white text-sm outline-none transition">
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        <button type="button" onclick="setStartingChips(500)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-300 transition">500</button>
+                        <button type="button" onclick="setStartingChips(1000)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-300 transition">1.000</button>
+                        <button type="button" onclick="setStartingChips(5000)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-300 transition">5.000</button>
+                        <button type="button" onclick="setStartingChips(10000)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-300 transition">10.000</button>
+                        <button type="button" onclick="setStartingChips(50000)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-300 transition">50.000</button>
+                    </div>
+                </div>
+
+                <!-- Pilihan Pecahan Koin Chip -->
+                <div>
+                    <label for="select-denom" class="block text-xs font-medium text-slate-300 mb-1.5">Pecahan Tombol Chip</label>
+                    <select id="select-denom" class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm font-medium text-white outline-none transition">
+                        <option value="small">Kecil (10, 25, 50, 100, 500)</option>
+                        <option value="medium" selected>Menengah (50, 100, 250, 500, 1.000)</option>
+                        <option value="large">Besar (500, 1.000, 2.500, 5.000, 10.000)</option>
+                    </select>
+                    <p class="text-[11px] text-slate-400 mt-2">Sesuaikan dengan besarnya modal awal agar mudah bertaruh.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Langkah 3: Daftar Pemain (2 - 5 Pemain) -->
+        <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-lg">
+            <div class="flex items-center justify-between">
+                <div>
+                    <label class="text-xs font-bold uppercase tracking-wider text-emerald-400 block">3. Daftar Pemain (2–5 Orang)</label>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Urutan sesuai posisi duduk searah jarum jam</p>
+                </div>
+                <span id="player-count-badge" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    3 / 5 Pemain
+                </span>
+            </div>
+
+            <!-- Form Tambah Pemain -->
+            <form id="form-add-player" onsubmit="handleAddPlayer(event)" class="flex gap-2">
+                <input type="text" id="input-player-name" maxlength="16" placeholder="Ketik nama pemain baru..." 
+                    class="flex-1 bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition">
+                <button type="submit" id="btn-add-player" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-sm transition flex items-center gap-1.5 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span>Tambah</span>
+                </button>
+            </form>
+
+            <!-- List Pemain di Lobby -->
+            <div id="setup-player-list" class="space-y-2">
+                <!-- Diisi otomatis via JavaScript -->
+            </div>
+        </section>
+
+        <!-- Tombol Mulai Permainan -->
+        <div class="pt-1 pb-6">
+            <button type="button" id="btn-start-game" onclick="startGame()" 
+                class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold text-base tracking-wide shadow-xl shadow-emerald-950/60 transition transform active:scale-[0.99] flex items-center justify-center gap-2">
+                <span>Mulai Meja Permainan</span>
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                </svg>
+            </button>
+        </div>
+    </main>
+
+    <!-- ==================== VIEW 2: MEJA PERMAINAN AKTIF ==================== -->
+    <div id="view-table" class="hidden flex-1 flex flex-col justify-between max-w-4xl w-full mx-auto">
+        
+        <div class="px-3 sm:px-4 pt-3 pb-4 space-y-3 sm:space-y-4">
+            
+            <!-- Strip Info Meja & Ronde -->
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/75 border border-slate-800/90 rounded-xl px-3.5 py-2">
+                <div class="flex items-center gap-2">
+                    <span id="table-mode-badge" class="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        Poker / Pot
+                    </span>
+                    <span class="text-xs text-slate-400">•</span>
+                    <span id="table-round-label" class="font-mono text-xs font-bold text-slate-200">Ronde #1</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="nextRound()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 flex items-center gap-1 transition">
+                        <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span>Ronde Baru</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ARENA TENGAH: POT MEJA -->
+            <div id="pot-arena" class="relative overflow-hidden rounded-2xl bg-gradient-to-b from-felt-800/80 to-felt-950/95 border-2 border-emerald-600/40 p-4 sm:p-5 shadow-2xl">
+                <!-- Dekorasi Garis Meja -->
+                <div class="absolute inset-2 rounded-xl border border-emerald-400/15 pointer-events-none"></div>
+
+                <div class="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <!-- Total Pot -->
+                    <div class="text-center sm:text-left">
+                        <div class="flex items-center justify-center sm:justify-start gap-1.5 text-emerald-300/90 text-xs font-bold uppercase tracking-wider">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span id="pot-title-label">Total Pot di Meja</span>
+                        </div>
+                        <div class="flex items-baseline justify-center sm:justify-start gap-2 mt-1">
+                            <span id="pot-amount" class="font-mono text-3xl sm:text-4xl font-extrabold text-white tracking-tight drop-shadow">0</span>
+                            <span class="text-xs font-semibold text-emerald-300/80">CHIP</span>
+                        </div>
+                        <p id="highest-bet-info" class="text-[11px] text-emerald-200/75 mt-1 font-mono">
+                            Taruhan tertinggi ronde ini: 0
+                        </p>
+                    </div>
+
+                    <!-- Tombol Aksi Pot -->
+                    <div class="flex flex-wrap items-center justify-center gap-2 w-full sm:w-auto">
+                        <button id="btn-award-pot" onclick="openAwardPotModal()" class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800/80 disabled:text-slate-500 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-amber-950/40 transition flex items-center justify-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                            </svg>
+                            <span>Bagikan Pot</span>
+                        </button>
+
+                        <button onclick="openTransferModal('transfer')" class="px-3.5 py-2.5 rounded-xl bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-500/40 text-emerald-100 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-1.5">
+                            <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                            </svg>
+                            <span>Kirim Antar Pemain</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- GRID KARTU PEMAIN (2 - 5 PEMAIN) -->
+            <div>
+                <div class="flex items-center justify-between mb-2 px-0.5">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ketuk pemain untuk memilih giliran</span>
+                    <span id="role-hint-text" class="text-[11px] text-emerald-400/90 font-medium">D = Dealer</span>
+                </div>
+                <div id="players-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                    <!-- Kartu pemain dirender oleh JS -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ==================== DOCK KONTROL CHIP BAWAH ==================== -->
+        <div class="sticky bottom-0 z-20 bg-slate-950/95 backdrop-blur-lg border-t border-slate-800 px-3 sm:px-4 pt-3 pb-4 shadow-[0_-10px_30px_rgba(0,0,0,0.6)]">
+            <div class="max-w-4xl mx-auto space-y-3">
+                
+                <!-- Baris Status Giliran Aktif & Aksi Cepat -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="active-player-dot" class="w-3 h-3 rounded-full bg-emerald-400 shrink-0"></span>
+                        <div class="truncate">
+                            <span class="text-[11px] text-slate-400 block leading-none">Giliran Bertaruh:</span>
+                            <span id="active-player-name" class="font-extrabold text-sm sm:text-base text-white truncate block">Pemain 1</span>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Aksi Kontekstual (Call, Fold, All-In, Undo, Next) -->
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button id="btn-call" onclick="actionCall()" class="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 font-bold text-xs transition hidden">
+                            Call <span id="call-amount-label" class="font-mono">0</span>
+                        </button>
+
+                        <button id="btn-allin" onclick="actionAllIn()" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs transition">
+                            All-In
+                        </button>
+
+                        <button id="btn-fold" onclick="actionToggleFold()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-xs transition">
+                            Fold
+                        </button>
+
+                        <button id="btn-undo" onclick="undoLastAction()" disabled title="Batalkan aksi terakhir" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 text-slate-200 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                            </svg>
+                        </button>
+
+                        <button onclick="advanceTurn()" title="Giliran Berikutnya" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1 transition">
+                            <span>Next</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Baris 5 Koin Chip Taktil -->
+                <div id="chip-buttons-container" class="grid grid-cols-5 gap-2 sm:gap-3 pt-0.5">
+                    <!-- Koin chip SVG dirender oleh JS -->
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 1: BAGIKAN POT (PEMENANG / SPLIT POT) ==================== -->
+    <div id="modal-award-pot" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-pop">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="font-extrabold text-lg text-white">Bagikan Pot Meja</h3>
+                    <p class="text-xs text-slate-400">Pilih 1 pemenang atau lebih untuk membagi pot (Split Pot)</p>
+                </div>
+                <button onclick="closeModal('modal-award-pot')" class="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="bg-emerald-950/60 border border-emerald-700/40 rounded-xl p-3 text-center">
+                <span class="text-xs text-emerald-300 font-semibold block">Total Pot yang Dibagikan</span>
+                <span id="modal-pot-total" class="font-mono text-2xl font-extrabold text-white">0</span>
+            </div>
+
+            <div id="award-player-checkboxes" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                <!-- Daftar pemain yang bisa dipilih -->
+            </div>
+
+            <div class="flex items-center justify-between pt-2 gap-2">
+                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input type="checkbox" id="chk-auto-next-round" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500 focus:ring-emerald-500">
+                    <span>Otomatis lanjut ronde berikutnya</span>
+                </label>
+            </div>
+
+            <div class="flex gap-2 pt-1">
+                <button onclick="closeModal('modal-award-pot')" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm transition">Batal</button>
+                <button onclick="confirmAwardPot()" class="flex-1 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition">Konfirmasi Pemenang</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 2: TRANSFER ANTAR PEMAIN & TOP-UP ==================== -->
+    <div id="modal-transfer" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-pop">
+            <div class="flex items-center justify-between">
+                <h3 class="font-extrabold text-lg text-white">Kelola Chip & Transfer</h3>
+                <button onclick="closeModal('modal-transfer')" class="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Tab Switcher -->
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                <button type="button" id="tab-btn-transfer" onclick="switchTransferTab('transfer')" class="py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white transition">Transfer Antar Pemain</button>
+                <button type="button" id="tab-btn-topup" onclick="switchTransferTab('topup')" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Top-Up / Koreksi Bank</button>
+            </div>
+
+            <!-- Form Transfer Antar Pemain -->
+            <form id="form-transfer" onsubmit="executeTransfer(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Dari Pemain (Pengirim)</label>
+                    <select id="transfer-from" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Ke Pemain (Penerima)</label>
+                    <select id="transfer-to" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Jumlah Chip</label>
+                    <input type="number" id="transfer-amount" min="1" required placeholder="Masukkan jumlah..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 font-mono font-bold text-white text-sm outline-none">
+                    <div id="transfer-quick-chips" class="flex flex-wrap gap-1.5 mt-2"></div>
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition mt-2">
+                    Kirim Chip Sekarang
+                </button>
+            </form>
+
+            <!-- Form Top-Up / Koreksi Bank -->
+            <form id="form-topup" onsubmit="executeTopup(event)" class="space-y-3 hidden">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Pilih Pemain</label>
+                    <select id="topup-player" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Jenis Aksi</label>
+                    <select id="topup-type" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+                        <option value="add">Tambah Chip (Rebuy / Top-Up)</option>
+                        <option value="sub">Kurangi Chip (Cash-Out / Penalti)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Jumlah Chip</label>
+                    <input type="number" id="topup-amount" min="1" required placeholder="Contoh: 1000" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 font-mono font-bold text-white text-sm outline-none">
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition mt-2">
+                    Terapkan Perubahan Chip
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 3: RIWAYAT TRANSAKSI ==================== -->
+    <div id="modal-history" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl animate-pop">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="font-extrabold text-lg text-white">Riwayat Aktivitas Meja</h3>
+                    <p class="text-xs text-slate-400">Catatan taruhan, transfer, dan pembagian pot</p>
+                </div>
+                <button onclick="closeModal('modal-history')" class="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div id="history-list" class="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs">
+                <!-- Log dirender oleh JS -->
+            </div>
+
+            <button onclick="closeModal('modal-history')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition">Tutup</button>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 4: KONFIRMASI KUSTOM (PENGGANTI confirm()) ==================== -->
+    <div id="modal-confirm" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-pop">
+            <h3 id="confirm-title" class="font-extrabold text-base text-white">Konfirmasi</h3>
+            <p id="confirm-message" class="text-xs sm:text-sm text-slate-300 leading-relaxed">Apakah Anda yakin?</p>
+            <div class="flex gap-2 pt-1">
+                <button onclick="closeModal('modal-confirm')" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs sm:text-sm transition">Batal</button>
+                <button id="confirm-yes-btn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs sm:text-sm transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+    <!-- ==================== SCRIPT LOGIKA APLIKASI ==================== -->
+    <script>
+        // --- KONFIGURASI WARNA & PECAHAN CHIP ---
+        const PLAYER_COLORS = [
+            { name: 'Emerald', bg: 'bg-emerald-500', text: 'text-emerald-400', border: 'border-emerald-500', hex: '#10b981' },
+            { name: 'Sky',     bg: 'bg-sky-500',     text: 'text-sky-400',     border: 'border-sky-500',     hex: '#0ea5e9' },
+            { name: 'Amber',   bg: 'bg-amber-500',   text: 'text-amber-400',   border: 'border-amber-500',   hex: '#f59e0b' },
+            { name: 'Rose',    bg: 'bg-rose-500',    text: 'text-rose-400',    border: 'border-rose-500',    hex: '#f43f5e' },
+            { name: 'Violet',  bg: 'bg-violet-500',  text: 'text-violet-400',  border: 'border-violet-500',  hex: '#8b5cf6' }
+        ];
+
+        const DENOM_PRESETS = {
+            small:  [10, 25, 50, 100, 500],
+            medium: [50, 100, 250, 500, 1000],
+            large:  [500, 1000, 2500, 5000, 10000]
+        };
+
+        const CHIP_STYLES = [
+            { fill: '#f8fafc', rim: '#94a3b8', text: '#0f172a', stripe: '#334155' }, // Putih
+            { fill: '#ef4444', rim: '#fca5a5', text: '#ffffff', stripe: '#ffffff' }, // Merah
+            { fill: '#2563eb', rim: '#93c5fd', text: '#ffffff', stripe: '#ffffff' }, // Biru
+            { fill: '#10b981', rim: '#6ee7b7', text: '#022c22', stripe: '#ffffff' }, // Hijau
+            { fill: '#18181b', rim: '#f59e0b', text: '#fbbf24', stripe: '#f59e0b' }  // Hitam-Emas
+        ];
+
+        const MODE_LABELS = {
+            poker:  '♠️ Poker / Pot Bersama',
+            bandar: '👑 Bandar vs Pemain',
+            poin:   '♦️ Poin / Transfer Langsung',
+            bebas:  '🎲 Mode Bebas'
+        };
+
+        // --- STATE APLIKASI ---
+        let state = {
+            screen: 'setup', // 'setup' | 'table'
+            mode: 'poker',
+            startingChips: 1000,
+            denomKey: 'medium',
+            soundEnabled: true,
+            round: 1,
+            pot: 0,
+            dealerIndex: 0,
+            activePlayerIndex: 0,
+            players: [
+                { id: 'p1', name: 'Andi', chips: 1000, roundBet: 0, folded: false, colorIdx: 0 },
+                { id: 'p2', name: 'Budi', chips: 1000, roundBet: 0, folded: false, colorIdx: 1 },
+                { id: 'p3', name: 'Citra', chips: 1000, roundBet: 0, folded: false, colorIdx: 2 }
+            ],
+            logs: []
+        };
+
+        // Stack untuk fitur Undo
+        let undoStack = [];
+
+        // --- AUDIO SYNTHESIZER (TONE.JS) ---
+        let chipSynth = null;
+        let winSynth = null;
+
+        function initAudio() {
+            if (chipSynth) return;
+            try {
+                // Suara klik keramik chip pendek
+                chipSynth = new Tone.MembraneSynth({
+                    pitchDecay: 0.015,
+                    octaves: 3,
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.02 }
+                }).toDestination();
+                chipSynth.volume.value = -10;
+
+                // Suara lonceng lembut saat menang pot
+                winSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.01, decay: 0.25, sustain: 0.05, release: 0.4 }
+                }).toDestination();
+                winSynth.volume.value = -12;
+            } catch (e) {
+                console.warn('Audio init skipped:', e);
+            }
+        }
+
+        function playChipSound(pitch = 'G5') {
+            if (!state.soundEnabled) return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                initAudio();
+                if (chipSynth) chipSynth.triggerAttackRelease(pitch, '32n');
+            } catch (e) {}
+        }
+
+        function playWinSound() {
+            if (!state.soundEnabled) return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                initAudio();
+                if (winSynth) {
+                    const now = Tone.now();
+                    winSynth.triggerAttackRelease('C5', '16n', now);
+                    winSynth.triggerAttackRelease('E5', '16n', now + 0.07);
+                    winSynth.triggerAttackRelease('G5', '8n', now + 0.14);
+                }
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+            if (state.soundEnabled) playChipSound('C6');
+            saveState();
+        }
+
+        // --- FORMAT ANGKA & UTILITAS ---
+        function formatNum(num) {
+            return Number(num || 0).toLocaleString('id-ID');
+        }
+
+        function formatCompactChip(num) {
+            if (num >= 1000 && num % 1000 === 0) return (num / 1000) + 'K';
+            if (num >= 1000) return (num / 1000).toFixed(1).replace('.0', '') + 'K';
+            return String(num);
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-900/95 border-slate-700 text-slate-100',
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                warn: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+            };
+            el.className = `px-4 py-2.5 rounded-xl border shadow-xl text-xs font-bold text-center animate-pop ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-6px)';
+                el.style.transition = 'all 0.2s ease';
+                setTimeout(() => el.remove(), 220);
+            }, 2200);
+        }
+
+        function pushUndoSnapshot() {
+            const snapshot = JSON.stringify({
+                pot: state.pot,
+                round: state.round,
+                dealerIndex: state.dealerIndex,
+                activePlayerIndex: state.activePlayerIndex,
+                players: state.players,
+                logs: state.logs
+            });
+            undoStack.push(snapshot);
+            if (undoStack.length > 25) undoStack.shift();
+            updateUndoButton();
+        }
+
+        function undoLastAction() {
+            if (undoStack.length === 0) return;
+            const prev = JSON.parse(undoStack.pop());
+            state.pot = prev.pot;
+            state.round = prev.round;
+            state.dealerIndex = prev.dealerIndex;
+            state.activePlayerIndex = prev.activePlayerIndex;
+            state.players = prev.players;
+            state.logs = prev.logs;
+            playChipSound('D4');
+            showToast('Aksi terakhir dibatalkan', 'warn');
+            saveState();
+            renderTable();
+            updateUndoButton();
+        }
+
+        function updateUndoButton() {
+            const btn = document.getElementById('btn-undo');
+            if (btn) btn.disabled = undoStack.length === 0;
+        }
+
+        function addLog(text) {
+            const now = new Date();
+            const time = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            state.logs.unshift({ time, text, round: state.round });
+            if (state.logs.length > 60) state.logs.pop();
+        }
+
+        // --- PENYIMPANAN LOCALSTORAGE ---
+        function saveState() {
+            try {
+                localStorage.setItem('chipmaster_state_v1', JSON.stringify(state));
+            } catch (e) {}
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem('chipmaster_state_v1');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.players) && parsed.players.length >= 2) {
+                        state = { ...state, ...parsed };
+                    }
+                }
+            } catch (e) {}
+        }
+
+        // --- LOGIKA LOBBY / SETUP ---
+        function selectGameMode(mode) {
+            state.mode = mode;
+            document.querySelectorAll('.mode-card').forEach(card => {
+                const isSelected = card.dataset.mode === mode;
+                card.className = isSelected
+                    ? 'mode-card text-left p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-950/40 transition flex flex-col justify-between'
+                    : 'mode-card text-left p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:border-slate-700 transition flex flex-col justify-between';
+                const dot = card.querySelector('.mode-dot');
+                if (dot) {
+                    dot.className = isSelected
+                        ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 mode-dot'
+                        : 'w-2.5 h-2.5 rounded-full bg-slate-700 mode-dot';
+                }
+            });
+            playChipSound('A5');
+        }
+
+        function setStartingChips(amount) {
+            document.getElementById('input-starting-chips').value = amount;
+            playChipSound('G5');
+        }
+
+        function renderSetupPlayers() {
+            const listEl = document.getElementById('setup-player-list');
+            const countBadge = document.getElementById('player-count-badge');
+            const addBtn = document.getElementById('btn-add-player');
+            const nameInput = document.getElementById('input-player-name');
+
+            countBadge.textContent = `${state.players.length} / 5 Pemain`;
+            addBtn.disabled = state.players.length >= 5;
+            nameInput.disabled = state.players.length >= 5;
+            nameInput.placeholder = state.players.length >= 5
+                ? 'Maksimal 5 pemain tercapai'
+                : 'Ketik nama pemain baru...';
+
+            listEl.innerHTML = state.players.map((p, idx) => {
+                const color = PLAYER_COLORS[p.colorIdx % PLAYER_COLORS.length];
+                return `
+                    <div class="flex items-center justify-between bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-7 h-7 rounded-lg ${color.bg} text-slate-950 font-extrabold text-xs flex items-center justify-center shrink-0">
+                                ${idx + 1}
+                            </span>
+                            <input type="text" value="${escapeHtml(p.name)}" maxlength="16"
+                                onchange="renameSetupPlayer(${idx}, this.value)"
+                                class="bg-transparent font-bold text-sm text-white focus:outline-none focus:border-b focus:border-emerald-500 truncate w-full">
+                        </div>
+                        <button type="button" onclick="removeSetupPlayer(${idx})" 
+                            ${state.players.length <= 2 ? 'disabled title="Minimal 2 pemain"' : 'title="Hapus pemain"'}
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 disabled:opacity-25 disabled:pointer-events-none transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function handleAddPlayer(e) {
+            e.preventDefault();
+            if (state.players.length >= 5) {
+                showToast('Maksimal hanya 5 pemain!', 'warn');
+                return;
+            }
+            const input = document.getElementById('input-player-name');
+            const rawName = input.value.trim();
+            const defaultNames = ['Andi', 'Budi', 'Citra', 'Dimas', 'Eka'];
+            const name = rawName || defaultNames[state.players.length] || `Pemain ${state.players.length + 1}`;
+
+            // Cari index warna yang belum dipakai
+            const usedColors = state.players.map(p => p.colorIdx);
+            let nextColor = 0;
+            while (usedColors.includes(nextColor) && nextColor < 5) nextColor++;
+
+            state.players.push({
+                id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                name,
+                chips: state.startingChips,
+                roundBet: 0,
+                folded: false,
+                colorIdx: nextColor % PLAYER_COLORS.length
+            });
+
+            input.value = '';
+            playChipSound('B5');
+            renderSetupPlayers();
+            saveState();
+        }
+
+        function renameSetupPlayer(idx, newName) {
+            const clean = newName.trim();
+            if (clean) {
+                state.players[idx].name = clean;
+                saveState();
+            } else {
+                renderSetupPlayers();
+            }
+        }
+
+        function removeSetupPlayer(idx) {
+            if (state.players.length <= 2) {
+                showToast('Minimal dibutuhkan 2 pemain!', 'warn');
+                return;
+            }
+            state.players.splice(idx, 1);
+            playChipSound('E4');
+            renderSetupPlayers();
+            saveState();
+        }
+
+        function startGame() {
+            if (state.players.length < 2 || state.players.length > 5) {
+                showToast('Jumlah pemain harus antara 2 sampai 5 orang!', 'error');
+                return;
+            }
+
+            const startChips = Math.max(10, parseInt(document.getElementById('input-starting-chips').value, 10) || 1000);
+            const denomKey = document.getElementById('select-denom').value;
+
+            state.startingChips = startChips;
+            state.denomKey = denomKey;
+            state.round = 1;
+            state.pot = 0;
+            state.dealerIndex = 0;
+            state.activePlayerIndex = state.mode === 'bandar' ? (state.players.length > 1 ? 1 : 0) : 0;
+            state.logs = [];
+            undoStack = [];
+
+            state.players.forEach(p => {
+                p.chips = startChips;
+                p.roundBet = 0;
+                p.folded = false;
+            });
+
+            addLog(`Meja dimulai (${MODE_LABELS[state.mode]}) dengan modal ${formatNum(startChips)} chip/pemain.`);
+            state.screen = 'table';
+            playWinSound();
+            saveState();
+            switchScreen();
+        }
+
+        function switchScreen() {
+            const isTable = state.screen === 'table';
+            document.getElementById('view-setup').classList.toggle('hidden', isTable);
+            document.getElementById('view-table').classList.toggle('hidden', !isTable);
+            document.getElementById('header-game-actions').classList.toggle('hidden', !isTable);
+
+            if (isTable) {
+                renderTable();
+            } else {
+                selectGameMode(state.mode);
+                document.getElementById('input-starting-chips').value = state.startingChips;
+                document.getElementById('select-denom').value = state.denomKey;
+                renderSetupPlayers();
+            }
+        }
+
+        // --- LOGIKA MEJA PERMAINAN AKTIF ---
+        function getHighestRoundBet() {
+            return state.players.reduce((max, p) => Math.max(max, p.roundBet || 0), 0);
+        }
+
+        function renderTable() {
+            // Update Header Info
+            document.getElementById('table-mode-badge').textContent = MODE_LABELS[state.mode];
+            document.getElementById('table-round-label').textContent = `Ronde #${state.round}`;
+
+            // Update Pot
+            const highestBet = getHighestRoundBet();
+            document.getElementById('pot-amount').textContent = formatNum(state.pot);
+            document.getElementById('highest-bet-info').textContent = state.mode === 'bandar'
+                ? `Total taruhan pemain aktif di meja: ${formatNum(state.pot)}`
+                : `Taruhan tertinggi ronde ini: ${formatNum(highestBet)}`;
+
+            document.getElementById('pot-title-label').textContent = state.mode === 'bandar'
+                ? 'Total Taruhan Meja (Bandar)'
+                : 'Total Pot di Meja';
+
+            document.getElementById('role-hint-text').textContent = state.mode === 'bandar'
+                ? '👑 = Bandar (Klik badge untuk pindah)'
+                : 'D = Dealer (Klik badge untuk pindah)';
+
+            document.getElementById('btn-award-pot').disabled = state.pot <= 0;
+
+            renderPlayersGrid();
+            renderBettingDock();
+            updateUndoButton();
+        }
+
+        function renderPlayersGrid() {
+            const grid = document.getElementById('players-grid');
+            // Sesuaikan kolom grid berdasarkan jumlah pemain (2-5) agar pas di layar
+            grid.className = state.players.length === 2
+                ? 'grid grid-cols-2 gap-3'
+                : state.players.length === 4
+                    ? 'grid grid-cols-2 gap-2.5 sm:gap-3'
+                    : 'grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3';
+
+            grid.innerHTML = state.players.map((p, idx) => {
+                const color = PLAYER_COLORS[p.colorIdx % PLAYER_COLORS.length];
+                const isActive = idx === state.activePlayerIndex;
+                const isSpecialRole = idx === state.dealerIndex;
+                const roleBadgeText = state.mode === 'bandar' ? '👑 BANDAR' : 'D';
+
+                // Tombol penyelesaian cepat khusus mode Bandar vs Pemain (untuk pemain non-bandar yang punya taruhan)
+                const showBandarSettle = state.mode === 'bandar' && !isSpecialRole && p.roundBet > 0;
+
+                return `
+                    <div onclick="selectActivePlayer(${idx})" 
+                        class="relative rounded-2xl p-3 sm:p-3.5 transition cursor-pointer flex flex-col justify-between
+                        ${isActive 
+                            ? 'bg-slate-900 border-2 border-emerald-400 shadow-lg shadow-emerald-950/60' 
+                            : 'bg-slate-900/75 border border-slate-800 hover:border-slate-700'}
+                        ${p.folded ? 'opacity-55' : ''}">
+                        
+                        <!-- Baris Atas: Nama & Badge Dealer/Bandar -->
+                        <div class="flex items-center justify-between gap-1.5 mb-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-2.5 h-2.5 rounded-full ${color.bg} shrink-0"></span>
+                                <span class="font-bold text-xs sm:text-sm text-white truncate">${escapeHtml(p.name)}</span>
+                            </div>
+
+                            <button type="button" onclick="event.stopPropagation(); setDealerOrBandar(${idx})" 
+                                title="${state.mode === 'bandar' ? 'Jadikan Bandar' : 'Jadikan Dealer'}"
+                                class="px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wide shrink-0 transition
+                                ${isSpecialRole 
+                                    ? 'bg-amber-400 text-slate-950 shadow' 
+                                    : 'bg-slate-800/80 text-slate-500 hover:text-slate-300'}">
+                                ${isSpecialRole ? roleBadgeText : (state.mode === 'bandar' ? 'Pemain' : '•')}
+                            </button>
+                        </div>
+
+                        <!-- Saldo Chip Pemain -->
+                        <div class="my-0.5">
+                            <div class="font-mono text-lg sm:text-xl font-extrabold ${p.chips === 0 ? 'text-rose-400' : 'text-white'} tracking-tight">
+                                ${formatNum(p.chips)}
+                            </div>
+                        </div>
+
+                        <!-- Baris Bawah: Taruhan Ronde Ini / Status -->
+                        <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+                            ${p.folded 
+                                ? '<span class="font-bold text-rose-400 uppercase">Fold</span>' 
+                                : `<span class="text-slate-400">Taruhan:</span><span class="font-mono font-bold text-emerald-300">${formatNum(p.roundBet)}</span>`
+                            }
+                        </div>
+
+                        <!-- Aksi Cepat Bandar (Menang / Kalah / Seri) -->
+                        ${showBandarSettle ? `
+                            <div onclick="event.stopPropagation()" class="grid grid-cols-3 gap-1 mt-2.5 pt-2 border-t border-slate-800">
+                                <button type="button" onclick="settleBandarPlayer(${idx}, 'win')" class="py-1 rounded bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/40 text-emerald-200 font-bold text-[10px]">Menang</button>
+                                <button type="button" onclick="settleBandarPlayer(${idx}, 'lose')" class="py-1 rounded bg-rose-600/30 hover:bg-rose-600/50 border border-rose-500/40 text-rose-200 font-bold text-[10px]">Kalah</button>
+                                <button type="button" onclick="settleBandarPlayer(${idx}, 'push')" class="py-1 rounded bg-slate-700/50 hover:bg-slate-700 text-slate-300 font-bold text-[10px]">Seri</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderBettingDock() {
+            const activePlayer = state.players[state.activePlayerIndex] || state.players[0];
+            const color = PLAYER_COLORS[activePlayer.colorIdx % PLAYER_COLORS.length];
+
+            document.getElementById('active-player-dot').className = `w-3 h-3 rounded-full ${color.bg} shrink-0`;
+            document.getElementById('active-player-name').textContent = `${activePlayer.name} (${formatNum(activePlayer.chips)} chip)`;
+
+            // Tombol Call (jika selisih taruhan > 0 dan mode pot/poker)
+            const highestBet = getHighestRoundBet();
+            const toCall = Math.max(0, highestBet - activePlayer.roundBet);
+            const btnCall = document.getElementById('btn-call');
+            if (toCall > 0 && !activePlayer.folded && state.mode !== 'bandar') {
+                btnCall.classList.remove('hidden');
+                const actualCall = Math.min(toCall, activePlayer.chips);
+                document.getElementById('call-amount-label').textContent = formatNum(actualCall);
+            } else {
+                btnCall.classList.add('hidden');
+            }
+
+            // Tombol Fold
+            const btnFold = document.getElementById('btn-fold');
+            btnFold.textContent = activePlayer.folded ? 'Unfold' : 'Fold';
+            btnFold.classList.toggle('hidden', state.mode === 'bandar');
+
+            // Render 5 Koin Chip
+            const denoms = DENOM_PRESETS[state.denomKey] || DENOM_PRESETS.medium;
+            const container = document.getElementById('chip-buttons-container');
+
+            container.innerHTML = denoms.map((val, i) => {
+                const st = CHIP_STYLES[i];
+                const disabled = activePlayer.chips <= 0 || activePlayer.folded;
+                return `
+                    <button type="button" onclick="placeBet(${val})" ${disabled ? 'disabled' : ''}
+                        class="poker-chip relative aspect-square max-h-16 w-full mx-auto rounded-full flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none focus:outline-none">
+                        <!-- SVG Koin Kasino Taktil -->
+                        <svg viewBox="0 0 80 80" class="w-full h-full">
+                            <circle cx="40" cy="40" r="38" fill="${st.fill}" stroke="${st.rim}" stroke-width="3" />
+                            <circle cx="40" cy="40" r="31" fill="none" stroke="${st.stripe}" stroke-width="4" stroke-dasharray="8 7" opacity="0.85" />
+                            <circle cx="40" cy="40" r="23" fill="${st.fill}" stroke="${st.rim}" stroke-width="1.5" />
+                        </svg>
+                        <span style="color: ${st.text}" class="absolute font-mono font-extrabold text-xs sm:text-sm tracking-tighter pointer-events-none">
+                            +${formatCompactChip(val)}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // --- AKSI BERTARUH & GILIRAN ---
+        function selectActivePlayer(idx) {
+            state.activePlayerIndex = idx;
+            playChipSound('E5');
+            renderTable();
+            saveState();
+        }
+
+        function setDealerOrBandar(idx) {
+            pushUndoSnapshot();
+            state.dealerIndex = idx;
+            const roleName = state.mode === 'bandar' ? 'Bandar' : 'Dealer';
+            addLog(`${state.players[idx].name} ditunjuk sebagai ${roleName}.`);
+            showToast(`${state.players[idx].name} sekarang ${roleName}`, 'info');
+            playChipSound('B5');
+            renderTable();
+            saveState();
+        }
+
+        function placeBet(amount) {
+            const p = state.players[state.activePlayerIndex];
+            if (!p || p.folded) return;
+            if (p.chips <= 0) {
+                showToast(`Chip ${p.name} sudah habis!`, 'warn');
+                return;
+            }
+
+            // Jika mode Bandar dan yang bertaruh adalah Bandar sendiri, beri peringatan lembut
+            if (state.mode === 'bandar' && state.activePlayerIndex === state.dealerIndex) {
+                showToast('Bandar tidak memasang taruhan awal. Pilih pemain lain.', 'warn');
+                return;
+            }
+
+            const actualBet = Math.min(amount, p.chips);
+            pushUndoSnapshot();
+
+            p.chips -= actualBet;
+            p.roundBet += actualBet;
+            state.pot += actualBet;
+
+            addLog(`${p.name} bertaruh +${formatNum(actualBet)} chip.`);
+            playChipSound('G5');
+            renderTable();
+            saveState();
+        }
+
+        function actionCall() {
+            const p = state.players[state.activePlayerIndex];
+            const highestBet = getHighestRoundBet();
+            const needed = highestBet - p.roundBet;
+            if (needed <= 0 || p.chips <= 0) return;
+
+            const actual = Math.min(needed, p.chips);
+            pushUndoSnapshot();
+            p.chips -= actual;
+            p.roundBet += actual;
+            state.pot += actual;
+
+            addLog(`${p.name} Call (+${formatNum(actual)} chip).`);
+            playChipSound('A5');
+            advanceTurn(true);
+        }
+
+        function actionAllIn() {
+            const p = state.players[state.activePlayerIndex];
+            if (!p || p.chips <= 0 || p.folded) {
+                showToast('Tidak ada chip untuk All-In', 'warn');
+                return;
+            }
+            const amount = p.chips;
+            pushUndoSnapshot();
+            p.chips = 0;
+            p.roundBet += amount;
+            state.pot += amount;
+
+            addLog(`🔥 ${p.name} ALL-IN (${formatNum(amount)} chip)!`);
+            showToast(`${p.name} ALL-IN ${formatNum(amount)}!`, 'warn');
+            playChipSound('C6');
+            renderTable();
+            saveState();
+        }
+
+        function actionToggleFold() {
+            const p = state.players[state.activePlayerIndex];
+            pushUndoSnapshot();
+            p.folded = !p.folded;
+            addLog(`${p.name} ${p.folded ? 'Fold (tutup kartu)' : 'kembali aktif'}.`);
+            playChipSound('D4');
+            if (p.folded) {
+                advanceTurn(true);
+            } else {
+                renderTable();
+                saveState();
+            }
+        }
+
+        function advanceTurn(silent = false) {
+            const total = state.players.length;
+            let next = (state.activePlayerIndex + 1) % total;
+            let loopGuard = 0;
+
+            // Lewati pemain yang sudah Fold (atau Bandar pada mode bandar)
+            while (loopGuard < total) {
+                const candidate = state.players[next];
+                const skipBandar = state.mode === 'bandar' && next === state.dealerIndex;
+                if (!candidate.folded && !skipBandar) break;
+                next = (next + 1) % total;
+                loopGuard++;
+            }
+
+            state.activePlayerIndex = next;
+            if (!silent) playChipSound('E5');
+            renderTable();
+            saveState();
+        }
+
+        function nextRound() {
+            pushUndoSnapshot();
+            state.round += 1;
+            state.dealerIndex = (state.dealerIndex + 1) % state.players.length;
+            state.players.forEach(p => {
+                p.roundBet = 0;
+                p.folded = false;
+            });
+
+            // Atur giliran pertama setelah dealer/bandar
+            state.activePlayerIndex = (state.dealerIndex + 1) % state.players.length;
+            addLog(`--- Memulai Ronde #${state.round} ---`);
+            showToast(`Ronde #${state.round} dimulai`, 'info');
+            playChipSound('B5');
+            renderTable();
+            saveState();
+        }
+
+        // --- PENYELESAIAN KHUSUS MODE BANDAR VS PEMAIN ---
+        function settleBandarPlayer(playerIdx, outcome) {
+            const player = state.players[playerIdx];
+            const bandar = state.players[state.dealerIndex];
+            const bet = player.roundBet;
+
+            if (bet <= 0 || !bandar || playerIdx === state.dealerIndex) return;
+            pushUndoSnapshot();
+
+            if (outcome === 'win') {
+                // Pemain menang: taruhan kembali + bayaran dari Bandar sebesar taruhan (atau sisa chip bandar)
+                const bandarPay = Math.min(bet, bandar.chips);
+                bandar.chips -= bandarPay;
+                player.chips += (bet + bandarPay);
+                state.pot = Math.max(0, state.pot - bet);
+                player.roundBet = 0;
+
+                addLog(`👑 ${player.name} menang vs Bandar ${bandar.name} (+${formatNum(bandarPay)} chip).`);
+                showToast(`${player.name} menang +${formatNum(bandarPay)}!`, 'success');
+                playWinSound();
+            } else if (outcome === 'lose') {
+                // Pemain kalah: taruhan di meja masuk ke kantong Bandar
+                bandar.chips += bet;
+                state.pot = Math.max(0, state.pot - bet);
+                player.roundBet = 0;
+
+                addLog(`💸 ${player.name} kalah ${formatNum(bet)} chip ke Bandar ${bandar.name}.`);
+                showToast(`Bandar ${bandar.name} menerima +${formatNum(bet)}`, 'info');
+                playChipSound('F4');
+            } else {
+                // Seri (Push): taruhan dikembalikan ke pemain
+                player.chips += bet;
+                state.pot = Math.max(0, state.pot - bet);
+                player.roundBet = 0;
+
+                addLog(`🤝 ${player.name} Seri (Push), ${formatNum(bet)} chip dikembalikan.`);
+                showToast(`Seri: ${formatNum(bet)} chip dikembalikan`, 'info');
+                playChipSound('E5');
+            }
+
+            renderTable();
+            saveState();
+        }
+
+        // --- MODAL 1: BAGIKAN POT (SINGLE / SPLIT POT) ---
+        function openAwardPotModal() {
+            if (state.pot <= 0) {
+                showToast('Pot masih kosong!', 'warn');
+                return;
+            }
+            document.getElementById('modal-pot-total').textContent = `${formatNum(state.pot)} CHIP`;
+            const container = document.getElementById('award-player-checkboxes');
+
+            container.innerHTML = state.players.map((p, idx) => {
+                const color = PLAYER_COLORS[p.colorIdx % PLAYER_COLORS.length];
+                return `
+                    <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/50 cursor-pointer transition">
+                        <div class="flex items-center gap-2.5">
+                            <input type="checkbox" name="pot-winner" value="${idx}" ${p.folded ? '' : ''} 
+                                class="w-4 h-4 rounded bg-slate-800 border-slate-600 text-emerald-500 focus:ring-emerald-500">
+                            <span class="w-2.5 h-2.5 rounded-full ${color.bg}"></span>
+                            <span class="font-bold text-sm text-white">${escapeHtml(p.name)}</span>
+                            ${p.folded ? '<span class="text-[10px] text-rose-400 font-semibold">(Fold)</span>' : ''}
+                        </div>
+                        <span class="font-mono text-xs text-slate-400">${formatNum(p.chips)}</span>
+                    </label>
+                `;
+            }).join('');
+
+            document.getElementById('modal-award-pot').classList.remove('hidden');
+        }
+
+        function confirmAwardPot() {
+            const checked = Array.from(document.querySelectorAll('input[name="pot-winner"]:checked'))
+                .map(el => parseInt(el.value, 10));
+
+            if (checked.length === 0) {
+                showToast('Pilih minimal 1 pemenang!', 'warn');
+                return;
+            }
+
+            pushUndoSnapshot();
+            const totalPot = state.pot;
+            const share = Math.floor(totalPot / checked.length);
+            const remainder = totalPot % checked.length;
+
+            const winnerNames = [];
+            checked.forEach((pIdx, i) => {
+                const bonus = i === 0 ? remainder : 0;
+                state.players[pIdx].chips += (share + bonus);
+                winnerNames.push(state.players[pIdx].name);
+            });
+
+            state.pot = 0;
+            state.players.forEach(p => {
+                p.roundBet = 0;
+                p.folded = false;
+            });
+
+            if (checked.length === 1) {
+                addLog(`🏆 ${winnerNames[0]} memenangkan Pot sebesar ${formatNum(totalPot)} chip!`);
+                showToast(`🏆 ${winnerNames[0]} menang ${formatNum(totalPot)} chip!`, 'success');
+            } else {
+                addLog(`🏆 Split Pot (${formatNum(totalPot)}) dibagi ke: ${winnerNames.join(', ')} (@${formatNum(share)}).`);
+                showToast(`Pot dibagi ke ${winnerNames.length} pemenang!`, 'success');
+            }
+
+            const autoNext = document.getElementById('chk-auto-next-round').checked;
+            closeModal('modal-award-pot');
+            playWinSound();
+
+            if (autoNext) {
+                state.round += 1;
+                state.dealerIndex = (state.dealerIndex + 1) % state.players.length;
+                state.activePlayerIndex = (state.dealerIndex + 1) % state.players.length;
+            }
+
+            renderTable();
+            saveState();
+        }
+
+        // --- MODAL 2: TRANSFER ANTAR PEMAIN & TOP-UP ---
+        function openTransferModal(defaultTab = 'transfer') {
+            const optionsHtml = state.players.map((p, idx) => 
+                `<option value="${idx}">${escapeHtml(p.name)} (${formatNum(p.chips)} chip)</option>`
+            ).join('');
+
+            document.getElementById('transfer-from').innerHTML = optionsHtml;
+            document.getElementById('transfer-to').innerHTML = optionsHtml;
+            if (state.players.length > 1) {
+                document.getElementById('transfer-to').selectedIndex = 1;
+            }
+            document.getElementById('topup-player').innerHTML = optionsHtml;
+
+            // Quick chip presets di modal transfer
+            const denoms = DENOM_PRESETS[state.denomKey] || DENOM_PRESETS.medium;
+            document.getElementById('transfer-quick-chips').innerHTML = denoms.map(val => `
+                <button type="button" onclick="document.getElementById('transfer-amount').value = ${val}" 
+                    class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-emerald-300 transition">
+                    ${formatNum(val)}
+                </button>
+            `).join('');
+
+            switchTransferTab(defaultTab);
+            document.getElementById('modal-transfer').classList.remove('hidden');
+        }
+
+        function switchTransferTab(tab) {
+            const isTransfer = tab === 'transfer';
+            document.getElementById('form-transfer').classList.toggle('hidden', !isTransfer);
+            document.getElementById('form-topup').classList.toggle('hidden', isTransfer);
+
+            document.getElementById('tab-btn-transfer').className = isTransfer
+                ? 'py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white transition'
+                : 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+
+            document.getElementById('tab-btn-topup').className = !isTransfer
+                ? 'py-2 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition'
+                : 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+        }
+
+        function executeTransfer(e) {
+            e.preventDefault();
+            const fromIdx = parseInt(document.getElementById('transfer-from').value, 10);
+            const toIdx = parseInt(document.getElementById('transfer-to').value, 10);
+            const amount = parseInt(document.getElementById('transfer-amount').value, 10);
+
+            if (fromIdx === toIdx) {
+                showToast('Pengirim dan penerima tidak boleh sama!', 'warn');
+                return;
+            }
+            if (!amount || amount <= 0) {
+                showToast('Masukkan jumlah chip yang valid!', 'warn');
+                return;
+            }
+
+            const sender = state.players[fromIdx];
+            const receiver = state.players[toIdx];
+
+            if (sender.chips < amount) {
+                showToast(`Chip ${sender.name} tidak mencukupi!`, 'error');
+                return;
+            }
+
+            pushUndoSnapshot();
+            sender.chips -= amount;
+            receiver.chips += amount;
+
+            addLog(`💸 Transfer: ${sender.name} → ${receiver.name} (${formatNum(amount)} chip).`);
+            showToast(`${sender.name} mengirim ${formatNum(amount)} ke ${receiver.name}`, 'success');
+            document.getElementById('transfer-amount').value = '';
+            closeModal('modal-transfer');
+            playChipSound('A5');
+            renderTable();
+            saveState();
+        }
+
+        function executeTopup(e) {
+            e.preventDefault();
+            const pIdx = parseInt(document.getElementById('topup-player').value, 10);
+            const type = document.getElementById('topup-type').value;
+            const amount = parseInt(document.getElementById('topup-amount').value, 10);
+
+            if (!amount || amount <= 0) {
+                showToast('Masukkan jumlah chip yang valid!', 'warn');
+                return;
+            }
+
+            const player = state.players[pIdx];
+            pushUndoSnapshot();
+
+            if (type === 'add') {
+                player.chips += amount;
+                addLog(`➕ Top-Up Bank: ${player.name} +${formatNum(amount)} chip.`);
+                showToast(`+${formatNum(amount)} chip ditambahkan ke ${player.name}`, 'success');
+            } else {
+                const actualSub = Math.min(amount, player.chips);
+                player.chips -= actualSub;
+                addLog(`➖ Cash-Out / Koreksi: ${player.name} -${formatNum(actualSub)} chip.`);
+                showToast(`-${formatNum(actualSub)} chip dikurangi dari ${player.name}`, 'warn');
+            }
+
+            document.getElementById('topup-amount').value = '';
+            closeModal('modal-transfer');
+            playChipSound('C5');
+            renderTable();
+            saveState();
+        }
+
+        // --- MODAL 3: RIWAYAT ---
+        function openHistoryModal() {
+            const list = document.getElementById('history-list');
+            if (state.logs.length === 0) {
+                list.innerHTML = `<p class="text-center text-slate-500 py-6">Belum ada aktivitas di meja ini.</p>`;
+            } else {
+                list.innerHTML = state.logs.map(item => `
+                    <div class="bg-slate-950/90 border border-slate-800/80 rounded-xl px-3 py-2 flex items-start justify-between gap-2">
+                        <span class="text-slate-200 leading-snug">${escapeHtml(item.text)}</span>
+                        <span class="font-mono text-[10px] text-slate-500 shrink-0 mt-0.5">${item.time}</span>
+                    </div>
+                `).join('');
+            }
+            document.getElementById('modal-history').classList.remove('hidden');
+        }
+
+        // --- MODAL KONFIRMASI KUSTOM ---
+        function openConfirm(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.onclick = () => {
+                closeModal('modal-confirm');
+                onConfirm();
+            };
+            document.getElementById('modal-confirm').classList.remove('hidden');
+        }
+
+        function confirmResetGame() {
+            openConfirm(
+                'Kembali ke Pengaturan Meja?',
+                'Permainan saat ini akan diakhiri dan Anda dapat mengubah mode, modal awal, atau jumlah pemain (2–5 orang).',
+                () => {
+                    state.screen = 'setup';
+                    state.pot = 0;
+                    undoStack = [];
+                    saveState();
+                    switchScreen();
+                }
+            );
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // --- INISIALISASI SAAT HALAMAN DIMUAT ---
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+            switchScreen();
+        });
+    </script>
+</body>
+</html>
