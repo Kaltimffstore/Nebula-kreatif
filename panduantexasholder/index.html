@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Texas Hold'em Assistant Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; color: white; -webkit-tap-highlight-color: transparent; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        
+        /* WARNA KARTU */
+        .text-red-suit { color: #ef4444; } 
+        .text-black-suit { color: #0f172a; } 
+        
+        .glass-panel { background: rgba(30, 41, 59, 0.95); border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.18); }
+        .scenario-box { background: rgba(15, 23, 42, 0.6); border: 1px dashed rgba(255,255,255,0.2); }
+        .modal-overlay { background: rgba(0,0,0,0.8); backdrop-filter: blur(5px); }
+        
+        /* Animasi */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade { animation: fadeIn 0.3s ease-out forwards; }
+        
+        /* Scrollbar sembunyi tapi tetap bisa scroll */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-800 p-4 flex justify-between items-center z-20 shadow-md flex-shrink-0">
+        <div class="text-green-500 text-xl font-black italic tracking-wider shadow-sm">
+            <i class="fa-solid fa-spade mr-1"></i> POKER<span class="text-white">PRO</span>
+        </div>
+        <!-- Indikator Loading Otomatis (Akan muncul di pojok kanan saat menghitung) -->
+        <div id="calc-indicator" class="hidden items-center text-xs text-yellow-400 bg-slate-800 px-2 py-1 rounded-full border border-slate-700">
+            <i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Analisis...
+        </div>
+    </header>
+
+    <!-- Area Konten Utama -->
+    <main id="app-content" class="flex-1 overflow-y-auto no-scrollbar pb-24 p-4"></main>
+
+    <!-- Navigasi Bawah -->
+    <nav class="fixed bottom-0 w-full bg-slate-900 border-t border-slate-800 flex justify-around p-2 z-50 pb-safe">
+        <button onclick="switchTab('guide')" id="nav-guide" class="flex flex-col items-center w-1/2 text-green-400 py-2 transition-colors">
+            <i class="fa-solid fa-book-open-reader text-xl mb-1"></i>
+            <span class="text-xs font-bold">Panduan Skenario</span>
+        </button>
+        <button onclick="switchTab('calc')" id="nav-calc" class="flex flex-col items-center w-1/2 text-slate-500 py-2 transition-colors">
+            <i class="fa-solid fa-calculator text-xl mb-1"></i>
+            <span class="text-xs font-bold">Kalkulator Auto</span>
+        </button>
+    </nav>
+
+    <!-- Modal Pilihan Kartu -->
+    <div id="card-modal" class="fixed inset-0 modal-overlay z-50 flex-col justify-end hidden">
+        <div class="bg-slate-800 w-full rounded-t-3xl p-4 animate-fade shadow-2xl border-t border-slate-600 pb-8">
+            <div class="flex justify-between items-center mb-6 px-2">
+                <div>
+                    <h3 class="text-xl font-black text-yellow-400 tracking-wide" id="modal-title">Pilih Kartu</h3>
+                    <p class="text-xs text-slate-400 mt-1">Pilih kartu untuk dimasukkan.</p>
+                </div>
+                <button onclick="closeModal()" class="text-slate-300 hover:text-white px-4 py-2 bg-slate-700/50 hover:bg-slate-600 rounded-xl font-bold transition-colors">Batal</button>
+            </div>
+            
+            <div id="modal-content" class="grid grid-cols-4 gap-2 px-1">
+                <!-- Diisi oleh JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- POKER ENGINE & UI LOGIC -->
+    <script>
+        // --- DATA & STATE ---
+        const SUITS = ['♠', '♥', '♦', '♣'];
+        const RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
+        
+        let state = {
+            tab: 'guide', 
+            community: [null, null, null, null, null],
+            players: [
+                { id: 1, cards: [null, null], winOdds: 0, tieOdds: 0 },
+                { id: 2, cards: [null, null], winOdds: 0, tieOdds: 0 }
+            ],
+            nextPlayerId: 3,
+            selectingFor: null,
+            isCalculating: false
+        };
+
+        // Timer untuk debounce auto-calc
+        let calcTimeout = null;
+
+        // Data Panduan Detail Skenario (Sama seperti sebelumnya)
+        const SCENARIO_GUIDES = [
+            { name: "1. Royal Flush", desc: "Kombinasi tertinggi, mutlak tak terkalahkan. Terdiri dari A-K-Q-J-10 dengan kembang yang sama persis.", scenarioText: "Anda mendapat dua kartu besar kembang sekop. Di meja (Flop, Turn, River), secara luar biasa muncul 3 sekop besar lainnya secara berurutan yang melengkapi kartu Anda.", hole: ['A♠', 'K♠'], board: ['Q♠', 'J♠', 'T♠', '4♥', '9♦'], best: ['A♠', 'K♠', 'Q♠', 'J♠', 'T♠'] },
+            { name: "2. Straight Flush", desc: "5 kartu dengan angka berurutan dan kembang yang sama.", scenarioText: "Anda punya kartu 9 dan 8 hati. Di meja keluar 7, 6, dan 5 hati. Semua angka nyambung berurutan dan warnanya merah hati semua.", hole: ['9♥', '8♥'], board: ['7♥', '6♥', '5♥', 'K♠', '2♣'], best: ['9♥', '8♥', '7♥', '6♥', '5♥'] },
+            { name: "3. Four of a Kind", desc: "Memiliki 4 buah kartu dengan angka/huruf yang sama persis.", scenarioText: "Anda dibagikan sepasang Queen (Q) sejak awal (Pocket Pair). Saat kartu meja dibuka, keberuntungan datang dan muncul 2 buah Queen lagi.", hole: ['Q♣', 'Q♦'], board: ['Q♥', 'Q♠', '4♠', 'A♦', '2♣'], best: ['Q♣', 'Q♦', 'Q♥', 'Q♠', 'A♦'] },
+            { name: "4. Full House", desc: "Gabungan dari 3 kartu kembar (Three of a Kind) + 1 pasang kembar (One Pair).", scenarioText: "Anda pegang sepasang Jack (J). Di meja keluar 1 Jack lagi, lalu kebetulan di meja juga keluar sepasang 8. Digabung jadi Full House (J-J-J-8-8).", hole: ['J♦', 'J♥'], board: ['J♠', '8♣', '8♥', '2♠', '5♦'], best: ['J♦', 'J♥', 'J♠', '8♣', '8♥'] },
+            { name: "5. Flush", desc: "Kombinasi 5 kartu dengan kembang yang sama, tapi angkanya acak.", scenarioText: "Anda cuma pegang kartu keriting acak (As dan 2). Ternyata di meja keluar 3 kartu keriting lainnya. Karena total keriting ada 5, Anda mendapat Flush.", hole: ['A♣', '2♣'], board: ['J♣', '8♣', '5♣', 'K♥', '3♦'], best: ['A♣', 'J♣', '8♣', '5♣', '2♣'] },
+            { name: "6. Straight", desc: "Kombinasi 5 kartu yang angkanya berurutan, tapi kembangnya berbeda-beda.", scenarioText: "Kartu di tangan Anda 9 dan 8. Di meja keluar 7, 6, 5 dengan warna warni. Disusun menjadi urutan 9-8-7-6-5.", hole: ['9♦', '8♠'], board: ['7♣', '6♥', '5♦', 'A♠', '2♣'], best: ['9♦', '8♠', '7♣', '6♥', '5♦'] },
+            { name: "7. Three of a Kind", desc: "Memiliki 3 buah kartu dengan angka/huruf yang sama.", scenarioText: "Anda pegang sepasang angka 7 di tangan. Di meja hanya muncul satu angka 7 lagi, sisanya kartu acak.", hole: ['7♠', '7♥'], board: ['7♣', 'K♦', '2♠', '5♣', '9♥'], best: ['7♠', '7♥', '7♣', 'K♦', '9♥'] },
+            { name: "8. Two Pair", desc: "Mendapat 2 pasang kartu yang angkanya kembar.", scenarioText: "Kartu di tangan Anda As dan 9. Kebetulan di meja muncul kartu As dan 9 juga. Anda jadi punya sepasang As dan sepasang 9.", hole: ['A♥', '9♠'], board: ['A♣', '9♦', 'J♣', '3♠', '2♥'], best: ['A♥', 'A♣', '9♠', '9♦', 'J♣'] },
+            { name: "9. One Pair", desc: "Mendapat 1 pasang kartu yang angkanya kembar.", scenarioText: "Anda pegang K dan J. Di meja cuma keluar angka K satu kali. Anda hanya punya 1 pasangan (Pair) yaitu K-K.", hole: ['K♠', 'J♦'], board: ['K♦', '8♣', '5♥', '3♠', '2♣'], best: ['K♠', 'K♦', 'J♦', '8♣', '5♥'] },
+            { name: "10. High Card", desc: "Tingkatan paling lemah. Sama sekali tidak ada kartu yang nyambung. Hanya beradu kartu paling besar.", scenarioText: "Kartu Anda As dan Queen. Di meja keluar angka-angka kecil. Tidak ada yang kembar, tidak ada yang berurutan, tidak ada warna sama. Kekuatan kartu Anda hanya mengandalkan si kartu 'As'.", hole: ['A♠', 'Q♦'], board: ['9♣', '6♥', '3♠', '2♣', '4♦'], best: ['A♠', 'Q♦', '9♣', '6♥', '4♦'] },
+        ];
+
+        // --- POKER EVALUATOR ENGINE ---
+        function parseCard(c) {
+            if (!c) return null;
+            return { rank: ['2','3','4','5','6','7','8','9','T','J','Q','K','A'].indexOf(c[0]), suit: SUITS.indexOf(c[1]) };
+        }
+
+        function eval5Cards(cards) {
+            cards.sort((a, b) => b.rank - a.rank); 
+            let isFlush = cards.every(c => c.suit === cards[0].suit);
+            let isStraight = false;
+            if (cards[0].rank - cards[4].rank === 4 && new Set(cards.map(c => c.rank)).size === 5) isStraight = true;
+            if (cards[0].rank === 12 && cards[1].rank === 3 && cards[2].rank === 2 && cards[3].rank === 1 && cards[4].rank === 0) {
+                isStraight = true; cards = [cards[1], cards[2], cards[3], cards[4], cards[0]]; 
+            }
+            let counts = {};
+            cards.forEach(c => counts[c.rank] = (counts[c.rank] || 0) + 1);
+            let freqs = Object.keys(counts).map(r => ({ rank: parseInt(r), count: counts[r] }));
+            freqs.sort((a, b) => b.count - a.count || b.rank - a.rank);
+            let v = freqs.map(f => f.rank);
+            let type = 0;
+            if (isStraight && isFlush) type = 8;
+            else if (freqs[0].count === 4) type = 7;
+            else if (freqs[0].count === 3 && freqs[1].count === 2) type = 6;
+            else if (isFlush) type = 5;
+            else if (isStraight) type = 4;
+            else if (freqs[0].count === 3) type = 3;
+            else if (freqs[0].count === 2 && freqs[1].count === 2) type = 2;
+            else if (freqs[0].count === 2) type = 1;
+            let score = type * 759375; 
+            if(v[0] !== undefined) score += v[0] * 50625; 
+            if(v[1] !== undefined) score += v[1] * 3375;  
+            if(v[2] !== undefined) score += v[2] * 225;   
+            if(v[3] !== undefined) score += v[3] * 15;    
+            if(v[4] !== undefined) score += v[4];         
+            return score;
+        }
+
+        function getBest7CardScore(hole, comm) {
+            let all = [...hole, ...comm].map(parseCard);
+            let maxScore = 0;
+            for (let i = 0; i < 6; i++) {
+                for (let j = i + 1; j < 7; j++) {
+                    let score = eval5Cards(all.filter((_, idx) => idx !== i && idx !== j));
+                    if (score > maxScore) maxScore = score;
+                }
+            }
+            return maxScore;
+        }
+
+        // --- TRIGGER AUTO-CALCULATE ---
+        function triggerAutoCalc() {
+            // Cek apakah ada minimal 2 pemain yang kartu hole-nya LENGKAP (keduanya terisi)
+            const validPlayersCount = state.players.filter(p => p.cards[0] && p.cards[1]).length;
+            
+            if (validPlayersCount >= 2) {
+                // Tampilkan indikator loading di header
+                document.getElementById('calc-indicator')?.classList.remove('hidden');
+                document.getElementById('calc-indicator')?.classList.add('flex');
+                
+                // Gunakan timeout agar UI tidak freeze seketika
+                if (calcTimeout) clearTimeout(calcTimeout);
+                calcTimeout = setTimeout(() => {
+                    runSimulation();
+                }, 100); // Tunggu sebentar setelah tap agar animasi modal selesai
+            } else {
+                // Jika tidak memenuhi syarat, reset odds ke 0
+                resetOdds();
+                render();
+            }
+        }
+
+        // --- FUNGSI UI & LOGIC ---
+        function getSuitClass(suit) {
+            return (suit === '♥' || suit === '♦') ? 'text-red-suit' : 'text-black-suit';
+        }
+
+        function formatRank(r) {
+            return r === 'T' ? '10' : r;
+        }
+
+        function switchTab(tab) {
+            state.tab = tab;
+            document.getElementById('nav-guide').className = `flex flex-col items-center w-1/2 py-2 transition-colors ${tab === 'guide' ? 'text-green-400' : 'text-slate-500'}`;
+            document.getElementById('nav-calc').className = `flex flex-col items-center w-1/2 py-2 transition-colors ${tab === 'calc' ? 'text-green-400' : 'text-slate-500'}`;
+            render();
+            document.getElementById('app-content').scrollTo(0, 0);
+        }
+
+        function openModal(type, index, playerIndex = null) {
+            state.selectingFor = { type, index, playerIndex };
+            
+            let title = "Pilih Kartu";
+            if (type === 'player') {
+                title = playerIndex === 0 ? `Kartu Anda ke-${index + 1}` : `Kartu Pemain ${state.players[playerIndex].id} ke-${index + 1}`;
+            } else if (type === 'comm') {
+                const names = ["Flop 1", "Flop 2", "Flop 3", "Turn", "River"];
+                title = `Kartu Meja (${names[index]})`;
+            }
+            document.getElementById('modal-title').innerText = title;
+
+            const modal = document.getElementById('card-modal');
+            const content = document.getElementById('modal-content');
+            
+            let html = '';
+            SUITS.forEach(suit => {
+                html += `<div class="flex flex-col space-y-2">`;
+                RANKS.forEach(rank => {
+                    const cardStr = rank + suit;
+                    let isUsed = state.community.includes(cardStr);
+                    state.players.forEach(p => { if (p.cards.includes(cardStr)) isUsed = true; });
+
+                    const colorClass = getSuitClass(suit);
+                    
+                    if (isUsed) {
+                        html += `
+                            <button disabled class="bg-slate-700/30 opacity-20 rounded-xl py-3 flex justify-center items-center border border-slate-600 cursor-not-allowed">
+                                <span class="text-sm font-bold ${colorClass}">${formatRank(rank)}${suit}</span>
+                            </button>`;
+                    } else {
+                        html += `
+                            <button onclick="selectCard('${cardStr}')" class="bg-white hover:bg-slate-200 active:bg-slate-300 rounded-xl py-3 flex justify-center items-center shadow-md border-b-4 border-slate-300 transform active:translate-y-1 transition-all">
+                                <span class="text-sm font-bold ${colorClass}">${formatRank(rank)} <span class="text-lg leading-none">${suit}</span></span>
+                            </button>`;
+                    }
+                });
+                html += `</div>`;
+            });
+
+            content.innerHTML = html;
+            modal.style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('card-modal').style.display = 'none';
+            state.selectingFor = null;
+        }
+
+        function selectCard(cardStr) {
+            const { type, index, playerIndex } = state.selectingFor;
+            if (type === 'comm') state.community[index] = cardStr;
+            else if (type === 'player') state.players[playerIndex].cards[index] = cardStr;
+            
+            closeModal();
+            triggerAutoCalc(); // AUTO CALCULATE SETELAH INPUT
+        }
+
+        function clearCard(type, index, playerIndex = null) {
+            if (type === 'comm') state.community[index] = null;
+            else if (type === 'player') state.players[playerIndex].cards[index] = null;
+            
+            triggerAutoCalc(); // AUTO CALCULATE SETELAH HAPUS
+        }
+
+        function resetMeja() {
+            state.community = [null,null,null,null,null]; 
+            triggerAutoCalc(); // AUTO CALCULATE SETELAH RESET MEJA
+        }
+
+        function resetOdds() {
+            state.players.forEach(p => { p.winOdds = 0; p.tieOdds = 0; });
+        }
+
+        function addPlayer() {
+            if (state.players.length >= 9) { alert("Maks 9 pemain!"); return; }
+            state.players.push({ id: state.nextPlayerId++, cards: [null, null], winOdds: 0, tieOdds: 0 });
+            triggerAutoCalc();
+        }
+
+        function removePlayer(index) {
+            if (state.players.length <= 2) { alert("Minimal 2 pemain!"); return; }
+            state.players.splice(index, 1);
+            triggerAutoCalc();
+        }
+
+        function runSimulation() {
+            // Jumlah iterasi diperkecil sedikit agar UI lebih reaktif untuk Auto-calc di HP, 
+            // 2000 iterasi sudah sangat cukup akurat secara statistik untuk real-time odds.
+            const ITERATIONS = 2000; 
+            let deckTemplate = [];
+            ['2','3','4','5','6','7','8','9','T','J','Q','K','A'].forEach(r => SUITS.forEach(s => deckTemplate.push(r+s)));
+            
+            let wins = new Array(state.players.length).fill(0);
+            let ties = new Array(state.players.length).fill(0);
+
+            let knownCards = state.community.filter(c => c !== null);
+            state.players.forEach(p => {
+                if (p.cards[0]) knownCards.push(p.cards[0]);
+                if (p.cards[1]) knownCards.push(p.cards[1]);
+            });
+
+            let remainingDeck = deckTemplate.filter(c => !knownCards.includes(c));
+
+            for (let i = 0; i < ITERATIONS; i++) {
+                let currentDeck = [...remainingDeck];
+                let commCards = [...state.community];
+                
+                for(let c=0; c<5; c++) {
+                    if (!commCards[c]) {
+                        let randIdx = Math.floor(Math.random() * currentDeck.length);
+                        commCards[c] = currentDeck[randIdx];
+                        currentDeck.splice(randIdx, 1);
+                    }
+                }
+
+                let playerScores = state.players.map(p => {
+                    // Jika player tidak punya kartu LENGKAP 2 buah, anggap dia fold (-1)
+                    if (!p.cards[0] || !p.cards[1]) return -1;
+                    return getBest7CardScore(p.cards, commCards);
+                });
+
+                // Cek skor tertinggi hanya dari pemain yang valid (skor > -1)
+                let maxScore = Math.max(...playerScores);
+                
+                // Jika maxScore -1, artinya tidak ada pemain yang valid
+                if (maxScore > -1) {
+                    let winners = playerScores.reduce((arr, score, idx) => {
+                        if (score === maxScore) arr.push(idx);
+                        return arr;
+                    }, []);
+
+                    if (winners.length === 1) wins[winners[0]]++;
+                    else winners.forEach(w => ties[w]++);
+                }
+            }
+
+            // Hitung total win/tie HANYA berdasarkan iterasi (bukan total game, karena yang fold gak dihitung)
+            state.players.forEach((p, idx) => {
+                if (p.cards[0] && p.cards[1]) {
+                    p.winOdds = ((wins[idx] / ITERATIONS) * 100).toFixed(1);
+                    p.tieOdds = ((ties[idx] / ITERATIONS) * 100).toFixed(1);
+                } else {
+                    p.winOdds = 0;
+                    p.tieOdds = 0;
+                }
+            });
+
+            // Sembunyikan indikator loading
+            document.getElementById('calc-indicator')?.classList.add('hidden');
+            document.getElementById('calc-indicator')?.classList.remove('flex');
+            render();
+        }
+
+        // --- RENDER FUNCTIONS ---
+
+        function renderMiniCard(cardStr) {
+            if (!cardStr) return '';
+            const rank = formatRank(cardStr[0]);
+            const suit = cardStr[1];
+            return `
+                <div class="bg-white rounded p-1 w-8 h-11 flex flex-col items-center justify-center shadow-sm border border-slate-300">
+                    <span class="text-xs font-bold leading-none ${getSuitClass(suit)}">${rank}</span>
+                    <span class="text-sm leading-none ${getSuitClass(suit)}">${suit}</span>
+                </div>
+            `;
+        }
+
+        function renderGuide() {
+            let html = `
+                <div class="mb-6 mt-2">
+                    <h2 class="text-2xl font-black text-yellow-400">Panduan Skenario Tangan</h2>
+                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">Pahami bagaimana 2 kartu di tangan (Hole Cards) digabungkan dengan 5 kartu di meja (Community Cards) untuk membentuk 5 Kartu Kombinasi Terbaik.</p>
+                </div>
+            `;
+            
+            SCENARIO_GUIDES.forEach(hand => {
+                html += `
+                <div class="glass-panel rounded-xl mb-5 animate-fade overflow-hidden">
+                    <div class="bg-slate-800/80 p-3 border-b border-slate-700">
+                        <h3 class="font-bold text-lg text-white">${hand.name}</h3>
+                        <p class="text-xs text-slate-300 mt-1">${hand.desc}</p>
+                    </div>
+                    
+                    <div class="p-3">
+                        <div class="scenario-box rounded-lg p-3 mb-3">
+                            <span class="text-[10px] font-bold text-yellow-500 uppercase tracking-wider mb-1 block"><i class="fa-solid fa-lightbulb mr-1"></i>Skenario Terjadi:</span>
+                            <p class="text-xs text-slate-300 leading-relaxed">${hand.scenarioText}</p>
+                        </div>
+
+                        <div class="flex justify-between items-start mb-4 gap-2">
+                            <div class="flex-shrink-0 text-center">
+                                <span class="text-[10px] font-bold text-slate-400 block mb-1">KARTU DI TANGAN</span>
+                                <div class="flex justify-center gap-1">${hand.hole.map(renderMiniCard).join('')}</div>
+                            </div>
+                            <div class="flex-grow text-center">
+                                <span class="text-[10px] font-bold text-slate-400 block mb-1">KARTU DI MEJA</span>
+                                <div class="flex justify-center gap-1">${hand.board.map(renderMiniCard).join('')}</div>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-900/50 rounded-lg p-2 border border-slate-700 flex flex-col items-center">
+                            <span class="text-[10px] font-bold text-green-400 mb-1 uppercase">HASIL 5 KARTU TERBAIK</span>
+                            <div class="flex justify-center gap-1.5">
+                                ${hand.best.map(cardStr => {
+                                    const r = formatRank(cardStr[0]);
+                                    const s = cardStr[1];
+                                    return `
+                                        <div class="bg-white rounded-md p-1.5 w-11 h-16 flex flex-col items-center justify-center shadow-md border border-slate-300">
+                                            <span class="text-base font-black leading-none ${getSuitClass(s)}">${r}</span>
+                                            <span class="text-xl leading-none ${getSuitClass(s)}">${s}</span>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            });
+            return html;
+        }
+
+        function renderCardSlot(cardStr, type, index, playerIndex = null, label = "+") {
+            if (cardStr) {
+                const rank = formatRank(cardStr[0]);
+                const suit = cardStr[1];
+                return `
+                    <div onclick="clearCard('${type}', ${index}, ${playerIndex})" class="relative w-12 h-16 bg-white rounded-xl flex flex-col items-center justify-center cursor-pointer shadow-lg border border-slate-300 active:scale-95 transition-transform">
+                        <span class="text-base font-black leading-none ${getSuitClass(suit)}">${rank}</span>
+                        <span class="text-xl leading-none ${getSuitClass(suit)}">${suit}</span>
+                        <div class="absolute -top-1 -right-1 bg-red-500 rounded-full w-4 h-4 flex items-center justify-center shadow-sm opacity-0 hover:opacity-100 transition-opacity">
+                            <i class="fa-solid fa-times text-[8px] text-white"></i>
+                        </div>
+                    </div>
+                `;
+            } else {
+                return `
+                    <div onclick="openModal('${type}', ${index}, ${playerIndex})" class="w-12 h-16 bg-slate-800/80 rounded-xl flex flex-col items-center justify-center cursor-pointer border-2 border-slate-600 border-dashed hover:border-yellow-400 hover:bg-slate-700 active:scale-95 transition-all">
+                        <span class="text-slate-400 font-bold text-xl leading-none">${label}</span>
+                    </div>
+                `;
+            }
+        }
+
+        function renderCalculator() {
+            let html = ``;
+
+            // Meja (Community Cards)
+            html += `
+                <div class="glass-panel p-4 rounded-xl mb-6 mt-2 relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-green-500 to-transparent opacity-50"></div>
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <h3 class="text-sm font-black text-white tracking-wide"><i class="fa-solid fa-table-cells-large mr-2 text-green-400"></i>KARTU MEJA TENGAH</h3>
+                            <p class="text-[10px] text-slate-400 mt-1">Otomatis dihitung ulang saat diubah.</p>
+                        </div>
+                        <button onclick="resetMeja()" class="text-xs text-red-400 hover:text-red-300 bg-red-400/10 px-2 py-1 rounded transition-colors"><i class="fa-solid fa-trash mr-1"></i> Kosongkan Meja</button>
+                    </div>
+                    <div class="flex justify-center gap-2">
+                        ${state.community.map((c, i) => renderCardSlot(c, 'comm', i)).join('')}
+                    </div>
+                    <div class="flex justify-center gap-2 mt-1">
+                        <span class="w-12 text-center text-[9px] text-slate-500">Flop 1</span>
+                        <span class="w-12 text-center text-[9px] text-slate-500">Flop 2</span>
+                        <span class="w-12 text-center text-[9px] text-slate-500">Flop 3</span>
+                        <span class="w-12 text-center text-[9px] text-slate-500">Turn</span>
+                        <span class="w-12 text-center text-[9px] text-slate-500">River</span>
+                    </div>
+                </div>
+            `;
+
+            // Validasi apakah butuh lebih banyak kartu untuk auto-calc
+            const validPlayersCount = state.players.filter(p => p.cards[0] && p.cards[1]).length;
+            if (validPlayersCount < 2) {
+                html += `
+                    <div class="bg-yellow-500/20 border border-yellow-500/50 rounded-lg p-3 mb-4 flex items-start gap-2">
+                        <i class="fa-solid fa-circle-exclamation text-yellow-400 mt-0.5"></i>
+                        <p class="text-xs text-yellow-200">Masukkan 2 kartu untuk minimal 2 pemain agar hasil kalkulasi persentase muncul otomatis.</p>
+                    </div>
+                `;
+            }
+
+            // Pemain (Hole Cards)
+            html += `<div class="space-y-4 mb-6">`;
+            state.players.forEach((p, idx) => {
+                let badgeColor = idx === 0 ? "bg-blue-600 border-blue-500" : "bg-slate-700 border-slate-600";
+                let title = idx === 0 ? "KARTU ANDA" : `MUSUH ${p.id}`;
+                let icon = idx === 0 ? "fa-user" : "fa-user-secret";
+                
+                let isComplete = p.cards[0] && p.cards[1];
+                let oddsColor = p.winOdds > 50 ? "text-green-400" : (p.winOdds > 20 ? "text-yellow-400" : "text-red-400");
+                if(!isComplete || (p.winOdds == 0 && p.tieOdds == 0)) oddsColor = "text-slate-600";
+
+                let displayWinOdds = isComplete && validPlayersCount >= 2 ? p.winOdds : '--';
+
+                html += `
+                    <div class="glass-panel p-4 rounded-xl flex items-center justify-between animate-fade relative">
+                        ${idx === 0 ? `<div class="absolute -left-1 top-4 bottom-4 w-1 bg-blue-500 rounded-r"></div>` : ''}
+                        
+                        <div class="flex flex-col">
+                            <div class="flex items-center gap-2 mb-3">
+                                <span class="text-xs font-bold px-2 py-1 rounded-md border ${badgeColor} shadow-sm"><i class="fa-solid ${icon} mr-1"></i>${title}</span>
+                                ${idx > 1 ? `<button onclick="removePlayer(${idx})" class="text-xs text-slate-500 hover:text-red-400 ml-2 transition-colors"><i class="fa-solid fa-times"></i></button>` : ''}
+                            </div>
+                            <div class="flex gap-2">
+                                ${renderCardSlot(p.cards[0], 'player', 0, idx)}
+                                ${renderCardSlot(p.cards[1], 'player', 1, idx)}
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col items-end justify-center pr-2">
+                            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Win Rate</span>
+                            <span class="text-4xl font-black ${oddsColor} tracking-tighter shadow-sm transition-all duration-300">${displayWinOdds}<span class="text-xl">%</span></span>
+                            ${p.tieOdds > 0 && isComplete && validPlayersCount >= 2 ? `<span class="text-[11px] text-slate-400 mt-1"><i class="fa-solid fa-handshake mr-1"></i>Seri: ${p.tieOdds}%</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+            html += `</div>`;
+
+            // Tombol Tambah Musuh (Hanya ini yang tersisa dari tombol aksi)
+            html += `
+                <div class="flex gap-3 mb-4">
+                    <button onclick="addPlayer()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-4 px-4 rounded-xl border border-slate-600 shadow-sm active:scale-95 transition-all text-sm flex items-center justify-center">
+                        <i class="fa-solid fa-user-plus mr-2 text-green-400"></i> Tambah Musuh di Meja
+                    </button>
+                </div>
+            `;
+
+            return html;
+        }
+
+        function render() {
+            const content = document.getElementById('app-content');
+            if (state.tab === 'guide') {
+                content.innerHTML = renderGuide();
+            } else {
+                content.innerHTML = renderCalculator();
+            }
+        }
+
+        // Init
+        render();
+
+    </script>
+</body>
+</html>
