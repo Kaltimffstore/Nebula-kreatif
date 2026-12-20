@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✨ Roda Keputusan - Nebula Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a14;
+            --card-bg: rgba(18, 18, 40, 0.75);
+            --text: #f0e6ff;
+            --accent: #ff2d78;
+            --accent2: #ffcc00;
+            --neon-blue: #4df0ff;
+            --neon-purple: #b347ea;
+            --radius: 24px;
+            --glow: 0 0 30px rgba(180, 70, 240, 0.5);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: var(--bg);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 30px 20px 40px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            color: var(--text);
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* === BACKGROUND STARFIELD CANVAS === */
+        #starfieldCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 1050px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 30px;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        /* === KARTU DENGAN BORDER ANIMASI === */
+        .card-wrapper {
+            position: relative;
+            border-radius: calc(var(--radius) + 4px);
+            padding: 3px;
+            background: conic-gradient(from 0deg,
+                    #ff2d78, #ff8c00, #ffcc00, #4df0ff, #b347ea, #ff2d78);
+            background-size: 200% 200%;
+            animation: rotateBorder 5s linear infinite;
+            box-shadow: var(--glow);
+            flex: 1 1 500px;
+            min-width: 320px;
+            max-width: 580px;
+        }
+        .card-wrapper:nth-child(2) {
+            flex: 1 1 320px;
+            max-width: 420px;
+            animation-delay: -2.5s;
+        }
+
+        @keyframes rotateBorder {
+            0% {
+                background-position: 0% 50%;
+            }
+            50% {
+                background-position: 100% 50%;
+            }
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        .card-inner {
+            background: var(--card-bg);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border-radius: var(--radius);
+            padding: 35px 28px 28px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            overflow: visible;
+            z-index: 1;
+        }
+
+        /* === JUDUL === */
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+            text-align: center;
+            letter-spacing: 2px;
+            background: linear-gradient(135deg, #ffcc00, #ff8c00, #ff2d78);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            filter: drop-shadow(0 0 12px rgba(255, 140, 0, 0.6));
+            animation: titleGlow 2s ease-in-out infinite;
+        }
+        @keyframes titleGlow {
+            0%,
+            100% {
+                filter: drop-shadow(0 0 12px rgba(255, 140, 0, 0.6));
+            }
+            50% {
+                filter: drop-shadow(0 0 25px rgba(255, 200, 0, 0.95));
+            }
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: #b0a0d0;
+            margin-bottom: 15px;
+            letter-spacing: 1px;
+            text-align: center;
+        }
+
+        /* === AREA RODA === */
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+            overflow: visible;
+            z-index: 2;
+        }
+
+        canvas#wheelCanvas {
+            width: 100%;
+            height: auto;
+            display: block;
+            border-radius: 50%;
+            cursor: pointer;
+            filter: drop-shadow(0 0 35px rgba(180, 70, 240, 0.55));
+            transition: filter 0.3s;
+        }
+        canvas#wheelCanvas:active {
+            filter: drop-shadow(0 0 50px rgba(255, 45, 120, 0.8)) brightness(0.95);
+        }
+        canvas#wheelCanvas.spinning {
+            filter: drop-shadow(0 0 55px rgba(255, 200, 0, 0.7));
+        }
+
+        /* === POINTER === */
+        .pointer {
+            position: absolute;
+            top: -18px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 2.8rem;
+            z-index: 20;
+            filter: drop-shadow(0 0 10px #ff2d78) drop-shadow(0 0 25px #ff2d78);
+            animation: floatPointer 2.2s infinite ease-in-out;
+            color: #ffcc00;
+            line-height: 1;
+            pointer-events: none;
+        }
+        @keyframes floatPointer {
+            0%,
+            100% {
+                transform: translateX(-50%) translateY(0);
+            }
+            50% {
+                transform: translateX(-50%) translateY(-10px);
+            }
+        }
+
+        /* === KONTROL === */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            margin-top: 22px;
+            width: 100%;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(10px);
+            border: 1.5px solid rgba(255, 255, 255, 0.25);
+            color: white;
+            padding: 12px 22px;
+            border-radius: 50px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1.2);
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+            white-space: nowrap;
+        }
+        button:hover {
+            background: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.5);
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(180, 70, 240, 0.3);
+        }
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        }
+        button.primary {
+            background: linear-gradient(135deg, #ff2d78, #ff6b3d);
+            border: none;
+            font-size: 1.15rem;
+            padding: 14px 32px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            box-shadow: 0 0 30px rgba(255, 45, 120, 0.55);
+        }
+        button.primary:hover {
+            background: linear-gradient(135deg, #ff4d8a, #ff8255);
+            box-shadow: 0 0 45px rgba(255, 45, 120, 0.8);
+            transform: translateY(-4px);
+        }
+        button:disabled {
+            opacity: 0.45;
+            pointer-events: none;
+            filter: grayscale(0.4);
+        }
+        .sound-toggle {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1.5px solid rgba(255, 255, 255, 0.35);
+            padding: 10px 14px;
+            font-size: 1.3rem;
+            border-radius: 50%;
+            width: 46px;
+            height: 46px;
+            justify-content: center;
+        }
+
+        /* === WARNING === */
+        .warning {
+            color: #ffb74d;
+            font-size: 0.85rem;
+            margin-top: 8px;
+            display: none;
+            text-align: center;
+            animation: pulse 1.5s infinite;
+        }
+        .warning.show {
+            display: block;
+        }
+        @keyframes pulse {
+            0%,
+            100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.4;
+            }
+        }
+
+        /* === HISTORY === */
+        .history-box {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 14px;
+            padding: 14px 16px;
+            margin-top: 18px;
+            width: 100%;
+            max-height: 140px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .history-box strong {
+            color: #ffcc00;
+            display: block;
+            margin-bottom: 6px;
+        }
+        .history-item {
+            padding: 4px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            color: #ccc;
+        }
+        .history-item:last-child {
+            border-bottom: none;
+        }
+
+        /* === PANEL ITEM === */
+        .item-panel .card-inner {
+            align-items: stretch;
+            padding: 25px 22px;
+        }
+        .item-panel h3 {
+            margin-bottom: 14px;
+            font-weight: 700;
+            font-family: 'Orbitron', sans-serif;
+            color: #ffcc00;
+            letter-spacing: 1px;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.15);
+            padding-bottom: 10px;
+            font-size: 1.1rem;
+            text-align: center;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .input-group input {
+            flex: 1;
+            padding: 12px 16px;
+            border-radius: 50px;
+            border: 1.5px solid rgba(255, 255, 255, 0.3);
+            background: rgba(255, 255, 255, 0.08);
+            color: white;
+            font-weight: 500;
+            font-family: 'Poppins', sans-serif;
+            outline: none;
+            transition: 0.3s;
+        }
+        .input-group input:focus {
+            border-color: #ffcc00;
+            background: rgba(255, 255, 255, 0.16);
+            box-shadow: 0 0 20px rgba(255, 200, 0, 0.2);
+        }
+        .item-list {
+            max-height: 300px;
+            overflow-y: auto;
+            margin-bottom: 12px;
+            padding-right: 4px;
+        }
+        .item-entry {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(255, 255, 255, 0.07);
+            padding: 10px 14px;
+            border-radius: 10px;
+            margin-bottom: 7px;
+            transition: 0.2s;
+            border-left: 4px solid #ffcc00;
+        }
+        .item-entry:hover {
+            background: rgba(255, 255, 255, 0.15);
+            transform: translateX(3px);
+        }
+        .item-entry span {
+            font-weight: 500;
+            word-break: break-word;
+        }
+        .item-entry button {
+            background: rgba(255, 40, 40, 0.4);
+            border: none;
+            padding: 6px 10px;
+            border-radius: 50%;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: 0.2s;
+            color: white;
+            min-width: auto;
+            box-shadow: none;
+        }
+        .item-entry button:hover {
+            background: rgba(255, 50, 50, 0.8);
+            transform: scale(1.2);
+            box-shadow: 0 0 12px rgba(255, 0, 0, 0.5);
+        }
+        .item-footer {
+            display: flex;
+            gap: 10px;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            color: #bbb;
+        }
+        .item-footer strong {
+            color: #ffcc00;
+            font-size: 1.1rem;
+        }
+
+        /* === TOAST NOTIFIKASI === */
+        .toast {
+            position: fixed;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-120px);
+            background: linear-gradient(135deg, #1a1a3a, #2a1040);
+            border: 2px solid #ffcc00;
+            color: #ffcc00;
+            padding: 16px 30px;
+            border-radius: 50px;
+            font-weight: 700;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.1rem;
+            z-index: 100;
+            pointer-events: none;
+            box-shadow: 0 0 50px rgba(255, 200, 0, 0.6);
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            text-align: center;
+        }
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* === CONFETTI === */
+        .confetti-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 99;
+            overflow: hidden;
+        }
+        .confetti-piece {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            top: -8%;
+            opacity: 0.9;
+            animation: confettiFall 3.5s ease-out forwards;
+            border-radius: 3px;
+        }
+        @keyframes confettiFall {
+            0% {
+                transform: translateY(0) rotate(0deg) scale(1);
+                opacity: 1;
+            }
+            80% {
+                opacity: 0.7;
+            }
+            100% {
+                transform: translateY(115vh) rotate(900deg) scale(0.3);
+                opacity: 0;
+            }
+        }
+
+        /* === RESPONSIF === */
+        @media (max-width: 750px) {
+            .card-wrapper {
+                flex: 1 1 100% !important;
+                max-width: 100% !important;
+            }
+            h1 {
+                font-size: 1.5rem;
+                letter-spacing: 1px;
+            }
+            .pointer {
+                font-size: 2.2rem;
+                top: -14px;
+            }
+            button {
+                padding: 10px 16px;
+                font-size: 0.85rem;
+            }
+            button.primary {
+                padding: 12px 24px;
+                font-size: 1rem;
+            }
+            .card-inner {
+                padding: 28px 16px 18px;
+            }
+            .toast {
+                font-size: 0.9rem;
+                padding: 12px 22px;
+                top: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- STARFIELD BACKGROUND -->
+    <canvas id="starfieldCanvas"></canvas>
+
+    <!-- TOAST NOTIFIKASI -->
+    <div class="toast" id="toast"></div>
+
+    <!-- CONFETTI -->
+    <div class="confetti-container" id="confettiContainer"></div>
+
+    <div class="container">
+        <!-- === RODA === -->
+        <div class="card-wrapper">
+            <div class="card-inner">
+                <h1>🎡 RODA KEPUTUSAN</h1>
+                <p class="subtitle">⬤ Spin & Tentukan Nasib ⬤</p>
+                <div class="canvas-wrapper">
+                    <div class="pointer">▼</div>
+                    <canvas id="wheelCanvas" width="420" height="420"></canvas>
+                </div>
+                <div class="controls">
+                    <button class="primary" id="spinBtn"><span>🎲</span> PUTAR!</button>
+                    <button id="resetBtn"><span>🗑️</span> Reset</button>
+                    <button id="bgmToggle" class="sound-toggle" title="Musik Latar">🎵</button>
+                    <button id="sfxToggle" class="sound-toggle" title="Efek Suara">🔊</button>
+                </div>
+                <div class="warning" id="warning">⚠️ Minimal 2 item untuk memutar roda!</div>
+                <div class="history-box" id="historyBox">
+                    <strong>📜 Hasil Terakhir:</strong>
+                    <div id="historyList"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- === PANEL ITEM === -->
+        <div class="card-wrapper item-panel">
+            <div class="card-inner">
+                <h3>📋 DAFTAR NAMA</h3>
+                <div class="input-group">
+                    <input type="text" id="newItemInput" placeholder="Tambah nama baru..." maxlength="22">
+                    <button id="addItemBtn">➕</button>
+                </div>
+                <div class="item-list" id="itemList"></div>
+                <div class="item-footer">
+                    <span>Total: <strong id="itemCount">0</strong> item</span>
+                    <button id="clearAllBtn" style="background:rgba(255,40,40,0.4);font-size:0.8rem;padding:8px 16px;">Hapus Semua</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ==================== STARFIELD BACKGROUND ====================
+            const starCanvas = document.getElementById('starfieldCanvas');
+            const starCtx = starCanvas.getContext('2d');
+            let stars = [];
+
+            function resizeStarfield() {
+                starCanvas.width = window.innerWidth;
+                starCanvas.height = window.innerHeight;
+                initStars();
+            }
+
+            function initStars() {
+                const count = Math.floor((starCanvas.width * starCanvas.height) / 3500);
+                stars = [];
+                for (let i = 0; i < count; i++) {
+                    stars.push({
+                        x: Math.random() * starCanvas.width,
+                        y: Math.random() * starCanvas.height,
+                        r: Math.random() * 2 + 0.5,
+                        twinkleSpeed: Math.random() * 0.015 + 0.005,
+                        twinkleOffset: Math.random() * Math.PI * 2,
+                        baseAlpha: Math.random() * 0.6 + 0.3,
+                    });
+                }
+            }
+
+            function drawStars(timestamp) {
+                starCtx.clearRect(0, 0, starCanvas.width, starCanvas.height);
+                for (const s of stars) {
+                    const alpha = s.baseAlpha + Math.sin(timestamp * s.twinkleSpeed + s.twinkleOffset) * 0.35;
+                    const clamped = Math.max(0.15, Math.min(1, alpha));
+                    starCtx.beginPath();
+                    starCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    starCtx.fillStyle = `rgba(220,210,255,${clamped})`;
+                    starCtx.fill();
+                    // glow pada bintang besar
+                    if (s.r > 1.3) {
+                        starCtx.beginPath();
+                        starCtx.arc(s.x, s.y, s.r * 3, 0, Math.PI * 2);
+                        starCtx.fillStyle = `rgba(180,140,255,${clamped * 0.12})`;
+                        starCtx.fill();
+                    }
+                }
+                requestAnimationFrame(drawStars);
+            }
+
+            window.addEventListener('resize', resizeStarfield);
+            resizeStarfield();
+            requestAnimationFrame(drawStars);
+
+            // ==================== AUDIO ENGINE ====================
+            let audioCtx = null;
+
+            function initAudio() {
+                if (!audioCtx) {
+                    audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+            }
+
+            let sfxEnabled = true;
+            let bgmEnabled = false;
+            let bgmIntervalId = null;
+
+            function playTone(freq, type, duration, gainVal = 0.25, delay = 0) {
+                if (!sfxEnabled || !audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(gainVal, audioCtx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + delay);
+                osc.stop(audioCtx.currentTime + delay + duration + 0.05);
+            }
+
+            function playTick() { playTone(900, 'square', 0.03, 0.12); }
+
+            function playSpinStart() {
+                playTone(120, 'sawtooth', 0.25, 0.18);
+                setTimeout(() => playTone(180, 'sawtooth', 0.18, 0.18), 80);
+            }
+
+            function playWin() {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, i) => playTone(freq, 'triangle', 0.16, 0.22, i * 0.09));
+            }
+
+            const pentatonic = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33];
+
+            function startBGM() {
+                if (!bgmEnabled || bgmIntervalId) return;
+                initAudio();
+                bgmIntervalId = setInterval(() => {
+                    if (!bgmEnabled || !audioCtx) { clearInterval(bgmIntervalId);
+                        bgmIntervalId = null; return; }
+                    const note = pentatonic[Math.floor(Math.random() * pentatonic.length)];
+                    playTone(note, 'sine', 0.45, 0.06, 0);
+                }, 750);
+            }
+
+            function stopBGM() {
+                if (bgmIntervalId) { clearInterval(bgmIntervalId);
+                    bgmIntervalId = null; }
+            }
+
+            function toggleBGM() {
+                bgmEnabled = !bgmEnabled;
+                const btn = document.getElementById('bgmToggle');
+                if (bgmEnabled) { btn.innerHTML = '🎶';
+                    btn.style.background = 'rgba(255,255,255,0.22)';
+                    startBGM(); } else { btn.innerHTML = '🎵';
+                    btn.style.background = '';
+                    stopBGM(); }
+            }
+
+            function toggleSFX() {
+                sfxEnabled = !sfxEnabled;
+                const btn = document.getElementById('sfxToggle');
+                btn.innerHTML = sfxEnabled ? '🔊' : '🔇';
+                btn.style.background = sfxEnabled ? '' : 'rgba(255,40,40,0.35)';
+            }
+
+            // ==================== DATA RODA ====================
+            const defaultItems = ['Andi', 'Budi', 'Cici', 'Dedi', 'Euis', 'Fajar', 'Gina', 'Hana'];
+            let items = [...defaultItems];
+            let colors = [];
+            let history = [];
+
+            function generateColors(num) {
+                const cols = [];
+                const baseHues = [0, 30, 55, 80, 140, 195, 260, 300, 330, 25, 170, 280];
+                for (let i = 0; i < num; i++) {
+                    const hue = baseHues[i % baseHues.length] + (Math.floor(i / baseHues.length) * 15);
+                    cols.push(`hsl(${hue % 360}, 70%, 55%)`);
+                }
+                return cols;
+            }
+
+            // State roda
+            let currentAngle = 0;
+            let isSpinning = false;
+            let spinStartTime = 0;
+            let spinDuration = 4200;
+            let startAngle = 0;
+            let totalSpin = 0;
+            let lastTickIndex = -1;
+
+            const canvas = document.getElementById('wheelCanvas');
+            const ctx = canvas.getContext('2d');
+            const size = canvas.width;
+            const center = size / 2;
+            const radius = size / 2 - 16;
+
+            // ==================== GAMBAR RODA ====================
+            function drawWheel(angle) {
+                ctx.clearRect(0, 0, size, size);
+                const num = items.length;
+
+                if (num === 0) {
+                    ctx.fillStyle = '#2a2a3a';
+                    ctx.beginPath();
+                    ctx.arc(center, center, radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    ctx.fillStyle = '#aaa';
+                    ctx.font = 'bold 18px Poppins';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('Tidak ada item', center, center + 6);
+                    return;
+                }
+
+                const sliceAngle = (Math.PI * 2) / num;
+
+                // Gambar segmen
+                for (let i = 0; i < num; i++) {
+                    const start = angle + i * sliceAngle;
+                    const end = start + sliceAngle;
+                    ctx.beginPath();
+                    ctx.moveTo(center, center);
+                    ctx.arc(center, center, radius, start, end);
+                    ctx.closePath();
+                    ctx.fillStyle = colors[i % colors.length];
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+                    ctx.lineWidth = 1.8;
+                    ctx.stroke();
+
+                    // Teks
+                    ctx.save();
+                    ctx.translate(center, center);
+                    ctx.rotate(start + sliceAngle / 2);
+                    ctx.textAlign = 'right';
+                    ctx.fillStyle = '#fff';
+                    ctx.font = 'bold 15px Poppins';
+                    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+                    ctx.shadowBlur = 5;
+                    const text = items[i];
+                    let fontSize = 15;
+                    ctx.font = `bold ${fontSize}px Poppins`;
+                    while (ctx.measureText(text).width > radius * 0.68 && fontSize > 9) {
+                        fontSize--;
+                        ctx.font = `bold ${fontSize}px Poppins`;
+                    }
+                    ctx.fillText(text, radius - 22, 7);
+                    ctx.restore();
+                }
+
+                // Overlay 3D (highlight tengah, gelap di pinggir)
+                const grad = ctx.createRadialGradient(center, center, radius * 0.25, center, center, radius);
+                grad.addColorStop(0, 'rgba(255,255,255,0.13)');
+                grad.addColorStop(0.55, 'rgba(0,0,0,0)');
+                grad.addColorStop(1, 'rgba(0,0,0,0.45)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(center, center, radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // LED dots di perimeter
+                const dotCount = num * 6;
+                for (let i = 0; i < dotCount; i++) {
+                    const dotAngle = (i / dotCount) * Math.PI * 2;
+                    const dotX = center + Math.cos(dotAngle) * (radius - 4);
+                    const dotY = center + Math.sin(dotAngle) * (radius - 4);
+                    ctx.beginPath();
+                    ctx.arc(dotX, dotY, 2.5, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(dotX, dotY, 5, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+                    ctx.fill();
+                }
+
+                // Outer ring
+                ctx.beginPath();
+                ctx.arc(center, center, radius + 2, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Center hub
+                const hubGrad = ctx.createRadialGradient(center, center, 5, center, center, 28);
+                hubGrad.addColorStop(0, '#ffffff');
+                hubGrad.addColorStop(0.5, '#e0d0ff');
+                hubGrad.addColorStop(1, '#1a1a30');
+                ctx.fillStyle = hubGrad;
+                ctx.beginPath();
+                ctx.arc(center, center, 26, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                ctx.fillStyle = '#111';
+                ctx.font = 'bold 16px Poppins';
+                ctx.textAlign = 'center';
+                ctx.fillText('🎲', center, center + 7);
+            }
+
+            // ==================== SPIN LOGIC ====================
+            function getSelectedIndex(angle) {
+                const num = items.length;
+                if (num === 0) return -1;
+                const pointerAngle = -Math.PI / 2;
+                let rawAngle = (angle + pointerAngle) % (Math.PI * 2);
+                if (rawAngle < 0) rawAngle += Math.PI * 2;
+                const sliceAngle = (Math.PI * 2) / num;
+                return Math.floor(rawAngle / sliceAngle) % num;
+            }
+
+            function startSpin() {
+                if (isSpinning) return;
+                if (items.length < 2) {
+                    document.getElementById('warning').classList.add('show');
+                    return;
+                }
+                document.getElementById('warning').classList.remove('show');
+                initAudio();
+                playSpinStart();
+                isSpinning = true;
+                document.getElementById('spinBtn').disabled = true;
+                canvas.classList.add('spinning');
+
+                const targetIndex = Math.floor(Math.random() * items.length);
+                const pointerAngle = -Math.PI / 2;
+                const sliceAngle = (Math.PI * 2) / items.length;
+                const targetSliceMid = targetIndex * sliceAngle + sliceAngle / 2;
+                let desiredAngle = pointerAngle - targetSliceMid;
+                const extraTurns = 5 + Math.floor(Math.random() * 6);
+                totalSpin = (Math.PI * 2 * extraTurns) + (desiredAngle - currentAngle);
+                if (totalSpin < 0) totalSpin += Math.PI * 2 * (extraTurns + 1);
+
+                startAngle = currentAngle;
+                spinStartTime = performance.now();
+                lastTickIndex = getSelectedIndex(currentAngle);
+                requestAnimationFrame(animateSpin);
+            }
+
+            function animateSpin(timestamp) {
+                if (!isSpinning) return;
+                const elapsed = timestamp - spinStartTime;
+                const progress = Math.min(elapsed / spinDuration, 1.0);
+                const eased = 1 - Math.pow(1 - progress, 3.5);
+                currentAngle = startAngle + totalSpin * eased;
+
+                const currentIndex = getSelectedIndex(currentAngle);
+                if (currentIndex !== lastTickIndex && items.length > 0) {
+                    playTick();
+                    lastTickIndex = currentIndex;
+                }
+                drawWheel(currentAngle);
+
+                if (progress < 1.0) {
+                    requestAnimationFrame(animateSpin);
+                } else {
+                    isSpinning = false;
+                    document.getElementById('spinBtn').disabled = false;
+                    canvas.classList.remove('spinning');
+                    const winnerIndex = getSelectedIndex(currentAngle);
+                    const winnerName = items[winnerIndex] || '?';
+                    playWin();
+                    showConfetti();
+                    showToast('🎯 ' + winnerName + ' 🎯');
+                    addHistory(winnerName);
+                    highlightResult(winnerName);
+                }
+            }
+
+            // ==================== UI ====================
+            function updateItemList() {
+                const listDiv = document.getElementById('itemList');
+                listDiv.innerHTML = '';
+                items.forEach((item, index) => {
+                    const entry = document.createElement('div');
+                    entry.className = 'item-entry';
+                    entry.innerHTML = `
+                        <span>${item}</span>
+                        <button data-index="${index}" title="Hapus">❌</button>`;
+                    listDiv.appendChild(entry);
+                });
+                document.getElementById('itemCount').textContent = items.length;
+                if (colors.length !== items.length) colors = generateColors(items.length);
+                drawWheel(currentAngle);
+                document.getElementById('spinBtn').disabled = items.length < 2;
+                const warning = document.getElementById('warning');
+                warning.classList.toggle('show', items.length < 2);
+
+                document.querySelectorAll('.item-entry button').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const idx = parseInt(btn.dataset.index);
+                        removeItem(idx);
+                    });
+                });
+            }
+
+            function addItem(name) {
+                if (name.trim() === '') return;
+                items.push(name.trim());
+                updateItemList();
+                document.getElementById('newItemInput').value = '';
+            }
+
+            function removeItem(index) {
+                if (items.length <= 1) {
+                    alert('Minimal harus ada 1 item. Tambah dulu atau reset.');
+                    return;
+                }
+                items.splice(index, 1);
+                updateItemList();
+            }
+
+            function clearAllItems() {
+                if (confirm('Hapus semua item? Roda akan kosong.')) {
+                    items = [];
+                    updateItemList();
+                }
+            }
+
+            function resetToDefault() {
+                items = [...defaultItems];
+                history = [];
+                document.getElementById('historyList').innerHTML = '';
+                updateItemList();
+                drawWheel(currentAngle);
+            }
+
+            function addHistory(name) {
+                history.unshift(name);
+                if (history.length > 10) history.pop();
+                const historyList = document.getElementById('historyList');
+                historyList.innerHTML = history.map(h => `<div class="history-item">🎯 ${h}</div>`).join('');
+            }
+
+            function highlightResult(name) {
+                const h1 = document.querySelector('h1');
+                const originalHTML = h1.innerHTML;
+                h1.innerHTML = `🎉 ${name} 🎉`;
+                h1.style.background = 'linear-gradient(135deg, #00e676, #69f0ae)';
+                h1.style.webkitBackgroundClip = 'text';
+                h1.style.webkitTextFillColor = 'transparent';
+                h1.style.backgroundClip = 'text';
+                h1.style.filter = 'drop-shadow(0 0 20px rgba(0,230,118,0.8))';
+                setTimeout(() => {
+                    h1.innerHTML = '🎡 RODA KEPUTUSAN';
+                    h1.style.background = 'linear-gradient(135deg, #ffcc00, #ff8c00, #ff2d78)';
+                    h1.style.webkitBackgroundClip = 'text';
+                    h1.style.webkitTextFillColor = 'transparent';
+                    h1.style.backgroundClip = 'text';
+                    h1.style.filter = 'drop-shadow(0 0 12px rgba(255,140,0,0.6))';
+                }, 2600);
+            }
+
+            function showToast(msg) {
+                const toast = document.getElementById('toast');
+                toast.textContent = msg;
+                toast.classList.add('show');
+                clearTimeout(toast._timeout);
+                toast._timeout = setTimeout(() => toast.classList.remove('show'), 2400);
+            }
+
+            function showConfetti() {
+                const container = document.getElementById('confettiContainer');
+                const confettiColors = [
+                    '#ff2d78', '#ffcc00', '#4df0ff', '#b347ea', '#00e676',
+                    '#ff8c00', '#ff4488', '#7cff6b', '#ffd740', '#40c4ff'
+                ];
+                const shapes = ['50%', '3px', '50% 10%', '2px'];
+                for (let i = 0; i < 80; i++) {
+                    const piece = document.createElement('div');
+                    piece.className = 'confetti-piece';
+                    piece.style.left = Math.random() * 100 + '%';
+                    piece.style.backgroundColor = confettiColors[Math.floor(Math.random() * confettiColors
+                        .length)];
+                    piece.style.animationDelay = Math.random() * 1.8 + 's';
+                    piece.style.animationDuration = (2.5 + Math.random() * 3) + 's';
+                    const size = 8 + Math.random() * 18;
+                    piece.style.width = size + 'px';
+                    piece.style.height = size + 'px';
+                    piece.style.borderRadius = shapes[Math.floor(Math.random() * shapes.length)];
+                    container.appendChild(piece);
+                    setTimeout(() => piece.remove(), 4000);
+                }
+            }
+
+            // ==================== EVENT LISTENERS ====================
+            document.getElementById('spinBtn').addEventListener('click', startSpin);
+            document.getElementById('resetBtn').addEventListener('click', resetToDefault);
+            document.getElementById('addItemBtn').addEventListener('click', () => {
+                const input = document.getElementById('newItemInput');
+                addItem(input.value);
+            });
+            document.getElementById('newItemInput').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') addItem(e.target.value);
+            });
+            document.getElementById('clearAllBtn').addEventListener('click', clearAllItems);
+            document.getElementById('bgmToggle').addEventListener('click', toggleBGM);
+            document.getElementById('sfxToggle').addEventListener('click', toggleSFX);
+            canvas.addEventListener('click', () => { if (!isSpinning) startSpin(); });
+
+            document.body.addEventListener('click', initAudio, { once: true });
+
+            // Init
+            colors = generateColors(items.length);
+            updateItemList();
+            drawWheel(currentAngle);
+        })();
+    </script>
+</body>
+</html>
